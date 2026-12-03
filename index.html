@@ -10753,18 +10753,36 @@ function streetGround(street, walks = [], into) {
     const bands = (O, cuts) => [[O, O + 7, O, 'avenue'], [O + 89, O + 96, O + 96, 'avenue'], ...cuts.slice(1, -1).map(c => [O + c - 4, O + c + 4, O + c, 'street'])]
     const bx = bands(X, xs), bz = bands(Z, zs), edges = (O, b) => [...new Set([O, O + 96, ...b.flat().filter(v => typeof v === 'number')])].sort((p, q) => p - q)
     const ex = edges(X, bx.map(r => r.slice(0, 2))), ez = edges(Z, bz.map(r => r.slice(0, 2))), inside = (bs, a, b) => bs.find(r => a >= r[0] - 1e-6 && b <= r[1] + 1e-6)
-    for (let i = 0; i + 1 < ex.length; i++) for (let j = 0; j + 1 < ez.length; j++) {
-      const x0 = ex[i], x1 = ex[i + 1], z0 = ez[j], z1 = ez[j + 1], rx = inside(bx, x0, x1), rz = inside(bz, z0, z1)
-      if (rx && rz) for (let t = z0, h = STREET_PLAIN[1] - STREET_PLAIN[0]; t < z1 - 1e-6; t += h)
-        quad(road, x0, t, x1, Math.min(t + h, z1), (x, z) => { const w = (z - z0) % (2 * h); return [x / 32, row('avenue', STREET_PLAIN[0] + (w <= h ? w : 2 * h - w))] })
+    // an avenue is two halves, one in each chunk, and a street meets the half of the chunk it is in: the streets of the chunk across each half
+    // (mx for the halves along x, above and below; mz for the halves along z, before and after) are drawn across this half too
+    const over = (c2, d2, axis) => c2 >= 0 && d2 >= 0 && c2 < S && d2 < S ? bands(axis ? Z : X, chunkPlan(seed, S, c2, d2)[axis ? 'zs' : 'xs']).slice(2) : []
+    const mx = [over(ci, cj - 1, 0), over(ci, cj + 1, 0)], mz = [over(ci - 1, cj, 1), over(ci + 1, cj, 1)], cells = []
+    for (let i = 0; i + 1 < ex.length; i++) {
+      const kx = bx.indexOf(inside(bx, ex[i], ex[i + 1])), BZ = kx >= 0 && kx < 2 ? bz.concat(mz[kx]) : bz, zl = BZ === bz ? ez : edges(Z, BZ.map(r => r.slice(0, 2)))
+      for (let j = 0; j + 1 < zl.length; j++) {
+        const kz = bz.indexOf(inside(bz, zl[j], zl[j + 1])), BX = kz >= 0 && kz < 2 ? bx.concat(mx[kz]) : bx
+        const xl = BX === bx ? [ex[i], ex[i + 1]] : edges(X, BX.map(r => r.slice(0, 2))).filter(v => v >= ex[i] - 1e-6 && v <= ex[i + 1] + 1e-6)
+        for (let q = 0; q + 1 < xl.length; q++) cells.push([xl[q], xl[q + 1], zl[j], zl[j + 1], BX, BZ])
+      }
+    }
+    for (const [x0, x1, z0, z1, BX, BZ] of cells) {
+      const rx = inside(BX, x0, x1), rz = inside(BZ, z0, z1)
+      // plain asphalt: v follows one triangle wave of z over the plain band, so it is continuous from cell to cell
+      const h = STREET_PLAIN[1] - STREET_PLAIN[0], wave = z => { const m = (z % (2 * h) + 2 * h) % (2 * h); return row('avenue', STREET_PLAIN[0] + (m <= h ? m : 2 * h - m)) }
+      const plain = () => { for (let t = z0, e; t < z1 - 1e-6; t = e) quad(road, x0, t, x1, e = Math.min((Math.floor(t / h + 1e-9) + 1) * h, z1), (x, z) => [x / 32, wave(z)]) }
+      if (rx && rz) plain()
       else if (!rx && !rz) quad(pave, x0, z0, x1, z1, (x, z) => [x / TILE_M, z / TILE_M])
       else {
-        const [, , mid, kind] = rx || rz, a0 = rx ? z0 : x0, a1 = rx ? z1 : x1, meets = c => (rx ? bz : bx).some(r => Math.abs(r[1] - c) < 1e-6 || Math.abs(r[0] - c) < 1e-6)
-        const cuts = [a0, ...meets(a0) ? [a0 + 3] : [], ...meets(a1) ? [a1 - 3] : [], a1]
-        for (let s = 0; s + 1 < cuts.length; s++) {
-          const b0 = cuts[s], b1 = cuts[s + 1], zebra = s === 0 && meets(a0) || s === cuts.length - 2 && meets(a1)
+        // a strip runs between the bands that end it, with a zebra of 3 m at each end, whatever other cuts its cells have
+        const [, , mid, kind] = rx || rz, [lo, hi] = rx ? [z0, z1] : [x0, x1], bs = rx ? BZ : BX
+        const a0 = Math.max(...bs.map(r => r[1]).filter(v => v <= lo + 1e-6)), a1 = Math.min(...bs.map(r => r[0]).filter(v => v >= hi - 1e-6))
+        if (a1 - a0 < 6) { plain(); continue }
+        const cuts = [a0, a0 + 3, a1 - 3, a1]
+        for (let s = 0; s < 3; s++) {
+          const b0 = Math.max(cuts[s], lo), b1 = Math.min(cuts[s + 1], hi), zebra = s !== 1
+          if (b1 <= b0 + 1e-9) continue
           const uv = (x, z) => { const along = rx ? z : x, across = (rx ? x : z) - mid
-            return zebra ? [across / 8, row('zebra', (along - b0) / (b1 - b0) * 3)] : [along / 8, row(kind, across)] }
+            return zebra ? [across / 8, row('zebra', along - cuts[s])] : [along / 8, row(kind, across)] }
           const [c0, c1] = rx ? [x0, x1] : [z0, z1], cut = c0 < mid - 1e-6 && mid < c1 - 1e-6 ? [c0, mid, c1] : [c0, c1]
           for (let k = 0; k + 1 < cut.length; k++) rx ? quad(road, cut[k], b0, cut[k + 1], b1, uv) : quad(road, b0, cut[k], b1, cut[k + 1], uv)
         }
