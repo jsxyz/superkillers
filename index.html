@@ -1866,6 +1866,14 @@ const OBJECTS = [
 ]
 // rider centre over its cushion, × (h + r)
 const SIT_HIP = 0.29
+// the steering wheel of the driver's seat (a VEHICLES row's `steering` overrides): its centre up and ahead of the cushion, rim radius and tilt about x, m
+// and rad, as the cars file draws it; hands: the right and left hand's angle on the rim, deg from the wheel's right, 30 and 150 being 2 and 10 o'clock;
+// sitFore: how far the driver sits forward of the cushion's centre, m, so the arms bend to the wheel with the back near upright; lean: the most the
+// driver leans over the wheel, rad from the pelvis; bend: the arm's reach to the rim, of its length, before the driver leans (past that, the lean closes the rest)
+const STEERING = { up: 0.45, fore: 0.54, r: 0.15, tilt: -0.45, hands: [30, 150], sitFore: 0.07, lean: 0.26, bend: 0.8 }
+const steeringOf = V => ({ ...STEERING, ...V.steering })
+const rimAt = (V, deg) => { const W = steeringOf(V), [x, y, z] = V.seats[0], a = deg * Math.PI / 180
+  return [x + W.r * Math.cos(a), y + W.up + W.r * Math.sin(a) * Math.cos(W.tilt), z - W.fore + W.r * Math.sin(a) * Math.sin(W.tilt)] }
 const seatFit = (s, C) => { const M = MODELS[C.model || 'man']
   return [s[0] - Math.sign(s[0]) * (M.sitIn || 0), s[1] + SIT_HIP * (C.h + C.r) + (M.sitLift || 0), s[2]] }
 // 0.49 w: the cabin glass
@@ -1876,7 +1884,7 @@ const VEHICLE_SHAPES = Object.fromEntries([
   ['Car', 1.8, 4.8, 1.47, 0.31, 2, -1.46, 1.26, [-0.37, 0.45, 0.05]],
   ['Van', 2.02, 5.69, 2.1, 0.38, 2, -1.985, 1.445, [-0.45, 0.88, -0.3]],
   ['Truck', 2.03, 5.89, 1.93, 0.4, 2, -1.955, 1.725, [-0.42, 0.9, -0.15]],
-  ['Bus', 2.4, 7.6, 2.8, 0.44, 'dual', -7.6 * 0.32, 7.6 * 0.23, [0.6 - 2.4 * 0.49, 0.44 * 1.25 + 0.25, -7.6 * 0.06]],
+  ['Bus', 2.4, 7.6, 2.8, 0.44, 'dual', -7.6 * 0.32, 7.6 * 0.23, [0.6 - 2.4 * 0.49, 0.44 * 1.25 + 0.55, -7.6 * 0.06]],
   ['Sports car', 1.87, 4.38, 1.36, 0.33, 2, -1.235, 1.235, [-0.34, 0.34, 0.4]],
   ['SUV', 1.86, 4.76, 1.66, 0.36, 2, -1.42, 1.40, [-0.39, 0.62, 0.02]],
 ].map(([name, w, l, h, r, axles, front, rear, seat]) => {
@@ -1908,8 +1916,8 @@ const VEHICLES = [
   { name: 'Truck', share: 0.4, engine: 76, brake: [1.32, 0.44], hand: 1, steer: 0.646, turn: 20, speed: 50, wheels: {"slip":[1.4,1.35],"roll":0.5}, hp: 500, ram: 4.8, boom: { radius: 9, dmg: 150, knock: 18 }, com: 1.1, steerTime: 0.12,
     variants: [{}, { color: 0x24282e, speed: 1.05 }, { color: 0xdcdcd6, grip: 1.05 }, { color: 0xa8322b, speed: 0.95, grip: 1.05 }], wreck: 'Truck Wreck' },
   { name: 'Bus', share: 0.15, engine: 24, brake: [1.65, 0.68], hand: 1.25, steer: 0.611, turn: 18, speed: 34, wheels: {"slip":[1.3,1.3],"roll":0.6}, hp: 600, ram: 5.6, boom: { radius: 9, dmg: 150, knock: 18 }, com: 1.1, bal: -0.07677201926708221, inertia: [173.30255126953125, 175.9712371826172, 30.871807098388672], steerTime: 0.12,
-    variants: [{}, { color: 0xb8322a, speed: 1.05 }, { color: 0x2f7d4f, grip: 1.05 }, { color: 0x3a6fb5, speed: 0.95, grip: 1.05 }], wreck: 'Bus Wreck', rows: [1.3, 3.78], aimY: [0, 1.75, 1.75, 1.75, 1.75] },
-  { name: 'Sports car', share: 0.25, engine: 65, brake: [1.4, 0.85], hand: 0.6, steer: 0.65, turn: 36, speed: 72, hp: 280, ram: 3.2, boom: { dmg: 120, knock: 16, radius: 7 }, com: 0.46, bal: 0, wheels: { slip: [1.8, 1.9], stiff: 100, travel: 0.04, damp: [6, 5] }, wreck: 'Sports wreck', variants: [{}, { color: 0xd63c32, speed: 1.04, grip: 0.96 }, { color: 0xe2e4e7, speed: 0.96, grip: 1.04 }, { color: 0x284b89 }] },
+    variants: [{}, { color: 0xb8322a, speed: 1.05 }, { color: 0x2f7d4f, grip: 1.05 }, { color: 0x3a6fb5, speed: 0.95, grip: 1.05 }], wreck: 'Bus Wreck', rows: [1.3, 3.78], aimY: [0, 2.05, 2.05, 2.05, 2.05] },
+  { name: 'Sports car', share: 0.25, engine: 65, brake: [1.4, 0.85], hand: 0.6, steer: 0.65, turn: 36, speed: 72, hp: 280, ram: 3.2, boom: { dmg: 120, knock: 16, radius: 7 }, com: 0.46, bal: 0, wheels: { slip: [1.8, 1.9], stiff: 100, travel: 0.04, damp: [6, 5] }, steering: { sitFore: 0.04 }, wreck: 'Sports wreck', variants: [{}, { color: 0xd63c32, speed: 1.04, grip: 0.96 }, { color: 0xe2e4e7, speed: 0.96, grip: 1.04 }, { color: 0x284b89 }] },
   { name: 'SUV', share: 0.25, engine: 56, brake: [1.3, 0.8], hand: 0.8, steer: 0.62, turn: 26, speed: 54, hp: 360, ram: 3.8, boom: { radius: 7.5, dmg: 125, knock: 16.5 }, com: 0.7, wheels: { slip: [1.4, 1.45] }, steerTime: 0.15,
     variants: [{}, { color: 0x2a5a3e }, { color: 0x8f9aa3, speed: 0.97, grip: 1.03 }, { color: 0x34383e, speed: 1.04 }], wreck: 'SUV wreck' },
 ].map(vehicleRow)
@@ -1955,6 +1963,8 @@ const MODELS = {
     sway: [[640, [['body_upper', 0.015, 0, 0]]], [1100, [['body_lower', 0, 0, 0.02], ['leg_upperL', 0, 0, -0.012], ['leg_upperR', 0, 0, 0.012]]]],
     bones: { leg_upper: [1, 2.09, 1], leg_lower: [1, 2.09, 1.25], arm_upper: [1, 1.46, 1], arm_lower: [1, 1.46, 1], head: [0.69, 0.69, 0.69], body_upper: [0.71, 1.09, 1], body_lower: [1, 1.15, 1] },
     hold: 0.5,
+    // seated: the thigh raised and the knee bent more than the clip's straight legs, [rad, rad]; a row's own sitLegs replaces it
+    sitLegs: [0.7, 1.5],
     // the held and attack poses: per pose, an arm's and a leg's [upper, lower] bone turns [x, z, y] (z and y away from its
     // side; an upper bone's z 0.15 unless given), a side's own as aL/aR, lL/lR; the body's and neck's turns from rest
     poses: {
@@ -2008,7 +2018,7 @@ const MODELS = {
     joints: ['wheel'],
     gripReach: 0.85,
     sit: { hide: ['scooter'], fold: [{ tags: ['knee', 'shoe'], at: [0.14, 0.31, -0.13], deg: 35 }] },
-    room: [1.215, 1.505], sitLift: 0.191, sitIn: 0.02,      // room: seated [width, height] m
+    room: [1.215, 1.505], sitLift: 0.191, sitIn: 0.07,      // room: seated [width, height] m
     build: buildVito, steps: vitoSteps,
     animate: animateVito,
     slots: ['jacket', 'shirt', 'denim', 'skin', 'beard', 'cap', 'brim',
@@ -2236,6 +2246,9 @@ function archEdge(us, v0, cy, ra) {
   return out
 }
 const wheelRoom = (name, r, x, steers = true) => x - 0.325 * r - (steers ? r * Math.sin(VEHICLES.find(v => v.name === name)?.steer ?? 0.5) : 0) - 0.03
+// VEHICLE_PANE: what a code-built vehicle's window shows from outside, where the glass faces in and the window is open to the eye: a faint tinted pane
+// facing out (tint, opacity) in a frame (colour, width m); the pane draws from outside only, so riders see out as before
+const VEHICLE_PANE = { tint: 0x7fa6c6, opacity: 0.3, frame: 0x1b2430, width: 0.06 }       // a look's `frameWidth` (m) narrows it where two windows stand close
 // VEHICLE_LOOKS points [u, v, rounding m]: u length fraction (1 front bumper, -1 rear), v height fraction.
 // body: side top line front to rear; cab: greenhouse; glass: side windows; panes: [[bottom, top], width fraction];
 // back: seat back behind cushion m. The physics hull comes from body + cab (or `hull`); 'wells' is drawn only.
@@ -2280,6 +2293,19 @@ function vehicleModel(k, name) {
     box('shine', [0.1, n * 0.6, 0.01], p(0.03), 'shine', [rx, 0, 0.6], 0) }
   for (const g of holes) for (const s of [-1, 1]) { const row = s > 0 ? g : g.slice().reverse()
     add(['surface', [row.map(([u]) => [s * X, g[0][1], -u]), row.map(([u, v]) => [s * X, v, -u])]], 'glass', [0, 0, 0], 'glass') }
+  for (const g of holes) {       // the pane faces out (the opposite winding of the glass behind it), a hair outside the wall; the frame is the window's outline stood off it
+    const area = g.reduce((a, [u, v], q) => a + u * g[(q + 1) % g.length][1] - g[(q + 1) % g.length][0] * v, 0), sgn = area > 0 ? 1 : -1, foot = Math.min(...ws.map(p => p[1])) + 0.012
+    const grow = m => g.map(([u, v], q) => {         // the window's outline m metres out (negative: in): each corner mitred between its two edges' outward normals
+      const [pu, pv] = g.at(q - 1), [nu, nv] = g[(q + 1) % g.length], a = Math.hypot(u - pu, v - pv) || 1, b = Math.hypot(nu - u, nv - v) || 1
+      const n1 = [sgn * (v - pv) / a, -sgn * (u - pu) / a], n2 = [sgn * (nv - v) / b, -sgn * (nu - u) / b], k = m / (1 + n1[0] * n2[0] + n1[1] * n2[1])
+      return [u + (n1[0] + n2[0]) * k, Math.max(foot, v + (n1[1] + n2[1]) * k)] })
+    const ring = grow(L.frameWidth ?? VEHICLE_PANE.width), inner = grow(-0.004)         // 4 mm inside the wall's opening, so the frame's inner edge shares no plane with it
+    for (const s of [-1, 1]) {
+      const row = s > 0 ? g.slice().reverse() : g
+      add(['surface', [row.map(([u]) => [s * (X + 0.025), g[0][1], -u]), row.map(([u, v]) => [s * (X + 0.025), v, -u])]], 'pane', [0, 0, 0], 'pane')
+      k.add({ g: ['outline', ring, 0.02, 0, [inner]], m: 'frame', p: [s * (X + 0.045), 0, 0], r: [0, Math.PI / 2, 0], tag: 'paneFrame' }, look)
+    }
+  }
   const rim = Math.min(...L.panes.filter(([[a]]) => a[0] * l / 2 >= uR).map(([[, b]]) => b[1])) * h - 0.01, roof = ws.filter(p => p[1] >= rim)
   side([...roof, ...roof.slice().reverse().map(([u, v]) => [u, v - 0.05])], 'accent', wc - 0.08, 0, 'roof')
   const lo = Math.min(...L.glass.flat().map(p => p[1])) * h, hi = Math.max(...L.glass.flat().map(p => p[1])) * h
@@ -2288,8 +2314,8 @@ function vehicleModel(k, name) {
     box('shine', [0.01, (hi - lo) * 0.7, 0.07], [s * (wc / 2 + 0.006), (lo + hi) / 2, -L.glass[0][0][0] * l / 2 + 0.25], 'shine', [0.5, 0, 0], 0)
   }
   for (const [ab, f] of L.panes) pane(ab, wc * f)
-  const [dx, dy, dz] = V.seats[0], c = [dx, dy + 0.45, dz - 0.54], d = Math.max(0.2, c[2] - 0.3 + uF)
-  add(['torus', 0.15, 0.02, 4, 12], 'dark', c, 'steering', [-0.45, 0, 0])
+  const [dx, dy, dz] = V.seats[0], W = steeringOf(V), c = [dx, dy + W.up, dz - W.fore], d = Math.max(0.2, c[2] - 0.3 + uF)
+  add(['torus', W.r, 0.02, 4, 12], 'dark', c, 'steering', [W.tilt, 0, 0])
   add(['cylinder', 0.025, 0.025, 0.36, 8], 'dark', [c[0], c[1] - 0.077, c[2] - 0.162], 'steering', [1.12, 0, 0])
   box('dark', [2 * xi - 0.06, 0.3, d], [0, c[1] - 0.25, d / 2 - uF + 0.005], 'dash')
   for (const s of [-1, 1]) {
@@ -2360,7 +2386,7 @@ const VEHICLE_LOOKS = {
     cab: [[0.65, 0.69], [0.48, 0.965, 0.12], [0.38, 1, 0.1], [-0.08, 1], [-0.08, 0.69]],
     glass: [[[0.6, 0.7], [0.475, 0.94, 0.05], [0.25, 0.94, 0.03], [0.25, 0.7]]],
     panes: [[[[0.65, 0.69], [0.48, 0.965]], 0.9], [[[-1, 0.66], [-1, 0.92]], 0.8]] },
-  Truck: { sill: 0.42, narrow: 0.94, lamps: [0.56, 0.62], belt: 0.72, pillars: [-0.055], doors: [0.38, -0.05], bed: [-0.32, 0.763],
+  Truck: { frameWidth: 0.03, sill: 0.42, narrow: 0.94, lamps: [0.56, 0.62], belt: 0.72, pillars: [-0.055], doors: [0.38, -0.05], bed: [-0.32, 0.763],
     body: [[1, 0.22, 0.06], [1, 0.6, 0.05], [0.96, 0.63, 0.06], [0.41, 0.74], [-0.31, 0.72], [-0.32, 0.5], [-1, 0.5], [-1, 0.22, 0.05]],
     cab: [[0.41, 0.74], [0.24, 0.99, 0.12], [0.12, 1, 0.1], [-0.25, 1, 0.1], [-0.3, 0.97, 0.05], [-0.31, 0.72]],
     glass: [[[0.36, 0.76], [0.23, 0.95, 0.04], [-0.04, 0.95, 0.04], [-0.04, 0.76]], [[-0.07, 0.76], [-0.07, 0.95, 0.04], [-0.27, 0.95, 0.04], [-0.29, 0.76]]],
@@ -7487,7 +7513,8 @@ function* batchSteps(root, key, { joints = [], live = [], rig = null, shadowEmis
 // Weapon grip is the origin; barrels face -Z.
 const PROP_CACHE = new Map()
 // `accent` is the row's color
-const PROP_PALETTE = { shell: 0x344052, steel: 0xb9c8d8, dark: 0x151e2a, white: 0xf0f1df, gold: 0xd8ac45, wood: 0x936239, red: 0xc0392b, glass: 0x2c4257, shine: 0x9fb8cc }
+const PROP_PALETTE = { shell: 0x344052, steel: 0xb9c8d8, dark: 0x151e2a, white: 0xf0f1df, gold: 0xd8ac45, wood: 0x936239, red: 0xc0392b, glass: 0x2c4257, shine: 0x9fb8cc,
+  pane: { color: VEHICLE_PANE.tint, transparent: true, opacity: VEHICLE_PANE.opacity, depthWrite: false }, frame: VEHICLE_PANE.frame }
 
 const propRow = (kind, id) => ({ gun: GUNS, power: POWERS, heal: HEALS, object: OBJECTS }[kind] || [])[id]
 function buildProp(kind, id, paint) {
@@ -8879,6 +8906,7 @@ const servedKeys = new Set()
 function servedDone() {
   BUILT_CACHE.clear(); builtBounds.clear(); walkLows.clear(); detailCache.clear(); prepKept.clear(); prepAt = null
   if (typeof pickBodies !== 'undefined') pickBodies.clear()      // a portrait part-built from the code starts again
+  pickRedraw(c => servedKeys.has(GAME.looks.key(-1, c)))      // and the cards already drawn from it
   // a built body's batches were made from its code shapes: dropped, so it and every body built after take the file's
   for (const cache of [builtGeo, farGeo]) for (const k of [...cache.keys()]) if (servedKeys.has(k.split(':')[0])) cache.delete(k)
   if (MODELS.man.proto) rebuildAvatars()
@@ -9740,10 +9768,13 @@ function onBodyLoaded(B, gltf, image) {
   builtBounds.clear(); walkLows.clear(); detailCache.clear(); prepAt = null
   for (const [k, D] of DRIVES) if (D.body === B) DRIVES.delete(k)        // only this body's: the looks wearing others keep driving
   if (MODELS.man.proto) bodyArrived(B)
-  if (typeof pickArts !== 'undefined') {           // the portraits of whoever wears it, drawn again (where the pick screen exists)
-    for (const i of [...pickArts.keys()]) if ((teamOf(i) ? members(teamOf(i)) : [i]).some(c => BODIES[CHARS[c]?.mesh] === B)) pickArts.delete(i)
-    if (typeof document !== 'undefined' && document.getElementById?.('charpick')?.classList.contains('open')) pickPlan()
-  }
+  pickRedraw(c => BODIES[CHARS[c]?.mesh] === B)
+}
+// the pick screen's cards of the rows `wears` names, drawn again (where the pick screen exists)
+function pickRedraw(wears) {
+  if (typeof pickArts === 'undefined') return
+  for (const i of [...pickArts.keys()]) if ((teamOf(i) ? members(teamOf(i)) : [i]).some(wears)) pickArts.delete(i)
+  if (typeof document !== 'undefined' && document.getElementById?.('charpick')?.classList.contains('open')) pickPlan()
 }
 // a body arrived: only the avatars wearing it are built again, and the rows waiting on it prepared again (built, compiled, shadowed)
 function bodyArrived(B) {
@@ -9911,15 +9942,16 @@ const slamParts = (f, T) => {
   return P
 }
 
-const WALL_EASE = 0.15, wallTurns = new WeakMap(), wallRolls = new WeakMap(), seatAims = new WeakMap(), eased = (k, on, dt) => Math.min(1, Math.max(0, k + (on ? dt : -dt) / WALL_EASE))
+const WALL_EASE = 0.15, wallTurns = new WeakMap(), wallRolls = new WeakMap(), seatAims = new WeakMap(), seatWheels = new WeakMap(), eased = (k, on, dt) => Math.min(1, Math.max(0, k + (on ? dt : -dt) / WALL_EASE))
 function drawSeat(m, c, seat, list) {
-  seatAims.delete(m)
+  seatAims.delete(m); seatWheels.delete(m)
   const o = seat && list.find(o => o.id === seat[0]), V = o && vehicleOf(o.K)
   if (!V?.seats[seat[1]]) return false
   const frame = { ...o, at0: hullAt(o.K) }
   m.position.set(...seatAt(frame, seatFit(V.seats[seat[1]], GAME.participant(c.id, c.cid))))
   m.quaternion.set(...o.q)
   if (V.aimY?.[seat[1]]) seatAims.set(m, seatAt(frame, [0, V.aimY[seat[1]], 0]))
+  if (!seat[1]) seatWheels.set(m, Object.assign(steeringOf(V).hands.map(deg => seatAt(frame, rimAt(V, deg))), { fore: steeringOf(V).sitFore, lean: steeringOf(V).lean, bend: steeringOf(V).bend }))
   wallTurns.delete(m); wallRolls.delete(m); ceilingTurns.delete(m)
   return true
 }
@@ -12213,7 +12245,7 @@ function posePunch(a, t, restore = false, hold) {
       if (leg && upper) p.hip ||= bone
       const pose = ([x, z = upper ? 0.15 : 0, y = 0]) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y * side, z * side))
       const part = { bone, side, leg, base: new THREE.Quaternion(), target: new THREE.Quaternion(),
-        sit: new THREE.Quaternion().setFromEuler(new THREE.Euler(leg ? upper ? 3.05 + lean - (a.spec.sitLegs?.[0] || 0) : 0.45 + (a.spec.sitLegs?.[1] || 0) : upper ? Math.PI + 0.3 + lean : -0.6, 0, leg && upper ? 0.1 - side * 0.08 : upper ? side * 0.15 : 0)) }
+        sit: new THREE.Quaternion().setFromEuler(new THREE.Euler(leg ? upper ? 3.05 + lean - (a.spec.sitLegs || M.sitLegs)[0] : 0.45 + (a.spec.sitLegs || M.sitLegs)[1] : upper ? Math.PI + 0.3 + lean : -0.6, 0, leg && upper ? 0.1 - side * 0.08 : upper ? side * 0.15 : 0)) }
       for (const k in M.poses) { const e = M.poses[k][l + (side > 0 ? 'L' : 'R')] || M.poses[k][l]; if (e) part[k] = pose(e[upper ? 0 : 1]) }
       p.parts.push(part)
     })
@@ -12309,14 +12341,25 @@ function shotStance(a, t) {
   S.brace = kind === 'face' ? 0.14 : 0
   return S
 }
+// a seated rider with no weapon to aim, a hand's target: the driver's on the wheel's rim at its side, a passenger's on the thigh
+function seatHand(a, root, rims, upper, up, shoulder, out, tmp) {
+  const left = upper.name.endsWith('L'), size = a.spec.h + a.spec.r, x = p => root.worldToLocal(tmp.set(...p)).x
+  if (rims) {
+    const side = Math.sign(root.worldToLocal(tmp.copy(shoulder)).x) || 1
+    return out.set(...(rims.find(p => Math.sign(x(p)) === side) || rims[0]))
+  }
+  root.getObjectByName('leg_upper' + (left ? 'L' : 'R')).getWorldPosition(out)
+  root.getObjectByName('leg_lower' + (left ? 'L' : 'R')).getWorldPosition(tmp)
+  return out.lerp(tmp, 0.55).addScaledVector(up, 0.12 * size)
+}
 function poseSeatAim(id, state, t) {
   const a = avatars.get(id)
   if (!a) return
   let p = a.seatAim
-  const seated = a.hold === 'sit', S = !seated && state && a.mesh.visible && !a.hold && a.anim !== 4 && shotStance(a, t)
-  if (!state || state.dead > 0 || !seated && !S) { if (p) { p.since = null; p.at = null; p.k = 0 } return }
+  const seated = a.hold === 'sit', S = !seated && state && a.mesh.visible && !a.hold && a.anim !== 4 && shotStance(a, t), drape = seated && !state
+  if (!drape && (!state || state.dead > 0 || !seated && !S)) { if (p) { p.since = null; p.at = null; p.k = 0 } return }
   if (!a.mixer) return
-  const root = a.mesh, aimAt = seatAims.get(root)
+  const root = a.mesh, aimAt = seatAims.get(root), rims = drape && seatWheels.get(root)
   if (!p) {
     const bones = ['body_IK', 'body_lower', 'arm_upperL', 'arm_upperR', 'arm_lowerL', 'arm_lowerR', 'head'].map(n => root.getObjectByName(n))
     if (bones.some(b => !b)) return
@@ -12330,11 +12373,12 @@ function poseSeatAim(id, state, t) {
   for (const { b, at, q } of p.parts) { at.copy(b.position); q.copy(b.quaternion) }
   const [dir, up, local, shoulder, elbow, hand, target, hinge, lead, right] = p.v, [q, by, inverse, spin] = p.q
   const weight = S ? p.k * p.k * (3 - 2 * p.k) : Math.min(1, (t - p.since) / 150), size = a.spec.h + a.spec.r
+  if (rims?.fore) { root.position.addScaledVector(hinge.set(0, 0, -1).applyQuaternion(root.quaternion), rims.fore * weight); root.updateMatrixWorld(true) }
   const pitch = Number.isFinite(state.pitch) ? state.pitch : a.shotPitch || 0
   dir.set(...aimDir(state.yaw || 0, pitch))
   root.getWorldQuaternion(q); up.set(0, 1, 0).applyQuaternion(q)
   local.copy(dir).applyQuaternion(q.invert())
-  let turn = Math.atan2(-local.x, -local.z) + (S ? S.th * 0.4 : 0)
+  let turn = drape ? 0 : Math.atan2(-local.x, -local.z) + (S ? S.th * 0.4 : 0)
   if (Math.abs(turn) > 2.5 && p.turn) turn = Math.sign(p.turn) * Math.abs(turn)
   p.turn = clamp(turn, -1.55, 1.55)
   const yaw = (bone, angle) => {
@@ -12347,6 +12391,22 @@ function poseSeatAim(id, state, t) {
   head.quaternion.premultiply(yaw(head.parent, clamp(turn - p.turn, -1, 1)))
   p.theta = S ? S.th * weight : 0
   right.crossVectors(dir, up)
+  if (rims) {          // a driver leans over the wheel from the pelvis as far as it takes to keep the elbows bent, shoulders with the torso, its head level
+    let need = 0
+    for (const off of [false, true]) {
+      const upper = p.parts[off ? 1 : 2].b, lower = p.parts[off ? 3 : 4].b
+      upper.getWorldPosition(shoulder); lower.getWorldPosition(elbow); handAt(a, hand, off)
+      seatHand(a, root, rims, upper, up, shoulder, target, lead)
+      need = Math.max(need, shoulder.distanceTo(target) - rims.bend * (shoulder.distanceTo(elbow) + elbow.distanceTo(hand)))
+    }
+    const lean = clamp(need / p.body.getWorldPosition(hinge).distanceTo(shoulder), 0, rims.lean)
+    root.getWorldQuaternion(inverse); right.set(1, 0, 0).applyQuaternion(inverse)
+    p.body.getWorldQuaternion(spin)
+    by.setFromAxisAngle(local.copy(right).applyQuaternion(spin.invert()), -lean * weight)
+    for (let i = 0; i < 3; i++) { const b = p.parts[i].b; b.position.applyQuaternion(by); b.quaternion.premultiply(by) }
+    head.parent.getWorldQuaternion(spin)
+    head.quaternion.premultiply(by.setFromAxisAngle(local.copy(right).applyQuaternion(spin.invert()), lean * 0.7 * weight))
+  }
   if (S && right.lengthSq() > 1e-6) {
     // about the right axis a positive angle raises a muzzle and leans a torso back: the aim's pitch leans, a shot's kick jolts
     right.normalize()
@@ -12381,13 +12441,16 @@ function poseSeatAim(id, state, t) {
         target.copy(shoulder).addScaledVector(up, rise).addScaledVector(local, Math.sqrt(Math.max(0, reach * reach - rise * rise)))
       }
     }
+    if (drape) seatHand(a, root, rims, upper, up, shoulder, target, lead)
     local.subVectors(target, shoulder); const d = Math.max(1e-4, clamp(local.length(), Math.abs(u - f) + 1e-4, u + f - 1e-4))
     local.normalize(); target.copy(shoulder).addScaledVector(local, d)
     const along = (u * u - f * f + d * d) / (2 * d)
     hinge.copy(up).negate().addScaledVector(local, up.dot(local)).normalize().multiplyScalar(Math.sqrt(Math.max(0, u * u - along * along))).addScaledVector(local, along).add(shoulder)
     rotate(upper, elbow.sub(shoulder), hinge.sub(shoulder))
     lower.getWorldPosition(elbow); handAt(a, hand, off)
+    hinge.copy(target)
     rotate(lower, hand.sub(elbow), target.sub(elbow))
+    if (drape) for (let i = 0; i < 4; i++) { lower.getWorldPosition(elbow); handAt(a, hand, off); rotate(lower, hand.sub(elbow), target.copy(hinge).sub(elbow)) }
   }
 }
 function restoreSeatAim(a) {
@@ -12591,6 +12654,7 @@ function drawHeld(id, state, t, view = null, fade = 1) {
   if (!a) return
   const grip = GRIPS.get(a.mesh) || GRIPS.set(a.mesh, { r: 0, l: 0, gun: 'r', aim: 0 }).get(a.mesh)
   grip.r = grip.l = grip.aim = 0
+  if (seatWheels.has(a.mesh)) grip.r = grip.l = 1
   if (!state || state.dead > 0) { if (a.held) a.held.visible = false; return }
   const gun = heldGun(id, state, t), age = a.shotAt === undefined ? Infinity : t - a.shotAt
   if (a.chargeAt !== undefined && a.chargeGun !== gun) a.chargeAt = undefined
