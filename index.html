@@ -1200,8 +1200,8 @@ const CHARS = [
     turns:[['body_IK', -0.2, 0, 0], ['leg_upper', 0.2, 0, 0], ['head', 0.123, 0, 0]], stand:[['body_IK', -0.072, 0, 0], ['leg_upper', 0.508, 0, 0], ['leg_lower', -0.66, 0, 0]] },
   { name:'Vito',   side:'killers', atk:'Railer', r:0.43, h:0.58, speed:4.7, jump:6.98, hp:175, color:0x8fbf7f, smash:{ speed:25, r:4, depth:1.2 },
     card:'Vito Talenti', role:'Agency supervisor · schedules cancellations', primary:'Belly Flop', model:'vito',
-    skin:{ jacket:0x8fbf7f, shirt:0x9aa8b8, denim:0x6d86a8, skin:0xd9a97f,
-           beard:0x51372a, cap:0xd18faa, brim:0x2b2b34, glass:0xc4d444,
+    skin:{ jacket:0xdc9a26, shirt:0xf0eee4, denim:0x9fbfdc, skin:0xf2bfa8,
+           beard:0x4e3a2e, cap:0xe8d63a, brim:0x1a1a1f, glass:0xd2dd78,
            frame:0xd8566a, tyre:0x23242c, basket:0xe8992a },
     shift: 'Vitoscreen' },
   { name:'Vitoscreen', side:'killers', r:0.15, h:0.08, speed:9.0, jump:7.0, hp: 40, color:0x7fe0a0,
@@ -1287,7 +1287,7 @@ const CHARS = [
 // bloody: the damage stains its code-built body always wears, 0-3; mesh: a BODIES row, its served body (the costume draws until it loads)
 const OUTFITS = [
   { id: 'bloody', of: 'Sam', card: 'outfitBloody', wave: 5, mesh: 'samBlood', bloody: 3 },
-  { id: 'suit', of: 'Vito', card: 'outfitSuit', wave: 8, model: 'vito_suit', skin: { jacket: 0xe8a33d, shirt: 0xd8933a, denim: 0x3b2a55 } },
+  { id: 'suit', of: 'Vito', card: 'outfitSuit', wave: 8, model: 'vito_suit', skin: { jacket: 0x4a70b4, shirt: 0xe6edf5, denim: 0x2f4678 } },
   { id: 'bikini', of: 'Beck', card: 'outfitBikini', wave: 10, mesh: 'beckBikini', costume: 'bikini' },
   { id: 'magical', of: 'Beck', card: 'outfitMagical', wave: 12, mesh: 'beckMagical', costume: 'magical', skin: { boot: 0xf6f4ec } },
 ]
@@ -2014,9 +2014,13 @@ const MODELS = {
   },
   vito: {
     kind: 'built',
-    served: 'vito.4c6ce60f.glb',     // its parts' geometry, a node each, from ASSET_DIR; the code-built parts are the fallback
-    joints: ['wheel'],
+    served: 'vito.69928295.glb',     // its parts' geometry and one tinted atlas, a node each, from ASSET_DIR; the code-built parts are the fallback
+    tint: ['jacket', 'shirt', 'denim', 'skin', 'beard', 'cap', 'brim', 'glass', 'frame', 'tyre', 'basket'],     // the atlas's skin slots, in order: each takes its colour from the wearer's `skin`
+    joints: ['wheel', 'rider', 'leg', 'foot', 'arm', 'head'],
+    rider: 'scooter',     // its RIDERS set: how the rider moves on the vehicle
     gripReach: 0.85,
+    gripOffset: [-0.0229, -0.0107, -0.0599],     // m in the hand part's frame, added to where a held weapon sits (x mirrors for the left hand)
+    capPose: { roll: 0.13, yaw: 0.18 },     // radians: the cap's sideways tilt and the bill's sweep (default 0), read where the cap is built
     sit: { hide: ['scooter'], fold: [{ tags: ['knee', 'shoe'], at: [0.14, 0.31, -0.13], deg: 35 }] },
     room: [1.215, 1.505], sitLift: 0.191, sitIn: 0.07,      // room: seated [width, height] m
     build: buildVito, steps: vitoSteps,
@@ -2033,6 +2037,34 @@ const MODELS = {
     build: buildVitoScreen,
     animate: animateVitoScreen,
     slots: ['shell', 'rim', 'screen', 'phosphor', 'ink', 'gold'],
+  },
+}
+// RIDERS (MODELS `rider`): how a built model's rider moves on its vehicle, in the model's own units (the build's, before it is scaled to
+//   the capsule) and radians. waist: the body's pitch pivot; hip: a leg's pivot (x mirrored); leg, foot: the tags of the parts that swing
+//   with it and the part of it that turns toe-down to plant (toe, rad; its box is read from the parts). push: the kick, one `side` (+1
+//   right) pushing the ground once every `every` travelled, its foot's lowest point `plant` above the ground from stroke[0] to stroke[1]
+//   behind the hip, then lifting `lift` and swinging back over `recover` of the cycle, reaching down over `reach` of it; surge, dip: the
+//   body's lunge and dip into the push. lean: the body's pitch standing and at the row's speed. crouch: its pitch, drop, the legs'
+//   forward swing (the push side's; `deck`: the share of it the deck side's leg takes, so a shoe stays on the deck) and the seconds it takes to ease
+//   out, at takeoff and at touchdown. tuck: the same at the top of a jump, with `rise`: how far it lifts off the saddle (its weight falls to 0 as
+//   the vertical speed rises to `vy` m/s, built over `in` s). arm: the parts (tags) a side's arm turns as one about its `shoulder` (x mirrored)
+//   to keep its palm (the `palm` model units of the hand part furthest forward) where the file puts it on the grip, stretched along itself within `reach`.
+//   sit: how far the body (not the legs) is lifted above where the file seats it, at rest and always, and stand: how far the deck side's leg is
+//   lifted so its sole rests on the deck (both model units; the push side's leg keeps its reach to the road). kneeIn: how far deeper than at rest a
+//   knee's top may go into the shorts (model units, on a file's parts, where the shorts' hem is known): a leg's swing is cut to hold it. idle: at rest only, fading out
+//   as the pose goes to a push, a crouch or a tuck: the body rises up to `rise` (model units, never below its rest) and nods `pitch` (rad) breathing at `rate` (rad/s), the
+//   whole scooter rolls `roll` about its contact line, and the head (the parts with those tags, about `pivot`, on a file's parts only) turns `yaw`
+//   and nods `pitch`
+const RIDERS = {
+  scooter: {
+    waist: [0, 0.36, -0.08], hip: [0.14, 0.34, -0.03], leg: ['knee'], foot: ['shoe'], toe: 0.7,
+    arm: { tags: ['sleeve', 'forearm', 'hand'], shoulder: [0.15, 0.595, -0.02], palm: 0.04, reach: [0.7, 1.12] }, sit: 0, stand: 0, kneeIn: 0.025,
+    idle: { breath: { rise: 0.010, pitch: 0.025, rate: 3.0 }, sway: { roll: 0.020, rate: 1.2 },
+      head: { tags: ['face', 'hair', 'beard', 'moustache', 'brow', 'glasses', 'cap'], pivot: [0, 0.63, -0.04], yaw: 0.18, pitch: 0.04, rate: 0.9 } },
+    push: { side: 1, every: 1.3, stroke: [-0.1, 0.1], plant: 0, lift: 0.06, recover: 0.36, reach: 0.22, surge: 0.14, dip: 0.02 },
+    lean: [0.03, 0.18],
+    crouch: { pitch: 0.22, drop: 0.03, swing: 0.5, deck: 0.4, s: 0.15 },
+    tuck: { pitch: 0.2, swing: 0.55, deck: 0, rise: 0.03, vy: 6, in: 0.1 },
   },
 }
 // BODIES (CHARS `mesh`): a body served from ASSET_DIR beside the page, on the shared 65-joint skeleton; the row's box_man rig
@@ -7414,7 +7446,7 @@ function* batchSteps(root, key, { joints = [], live = [], rig = null, shadowEmis
     if (!n.isMesh || Array.isArray(n.material) || joints.includes(n.userData.part)) return
     if (n.isSkinnedMesh && !rig) return
     const m = n.material, g = n.geometry
-    if (!m.isMeshStandardMaterial || !m.visible || m.transparent || m.map || m.normalMap || m.roughnessMap ||
+    if (!m.isMeshStandardMaterial || !m.visible || m.transparent || (m.map && !m.userData.tint) || m.normalMap || m.roughnessMap ||
       m.metalnessMap || m.emissiveMap || m.alphaMap || m.aoMap || m.bumpMap || m.displacementMap ||
       m.lightMap || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ||
       g.morphAttributes.position || !g.attributes.normal) return
@@ -7426,7 +7458,7 @@ function* batchSteps(root, key, { joints = [], live = [], rig = null, shadowEmis
       if (rig && parent.isBone) { bone = rig.skeleton.bones.indexOf(parent); break }
     }
     if (rig && (n.isSkinnedMesh ? n.skeleton !== rig.skeleton : bone < 0)) return
-    const finish = [m.roughness, m.metalness, m.envMap?.id, m.emissive.getHex(), m.emissiveIntensity,
+    const finish = [m.roughness, m.metalness, m.map?.id, m.envMap?.id, m.emissive.getHex(), m.emissiveIntensity,
       m.side, m.flatShading, m.depthWrite, m.depthTest, m.wireframe, m.opacity,
       n.receiveShadow, dynamic.get(m) || ''].join(':')
     if (!groups.has(anchor)) groups.set(anchor, new Map())
@@ -7479,6 +7511,7 @@ function* batchSteps(root, key, { joints = [], live = [], rig = null, shadowEmis
       if (rig) setSkin(geometry, indices, weights)
       geometry.setIndex(faces)
       geometry.userData.parts = parts
+      if (!rig && anchor !== root) geometry.userData.origin = root.worldToLocal(anchor.getWorldPosition(new THREE.Vector3())).toArray()      // where its anchor sits in the root's frame (a seat fold's pivot is in that frame)
       yield
       geometry.computeBoundingBox()
       yield
@@ -8898,6 +8931,7 @@ function servedTake(file, gltf) {
     if (a.color) g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: c * 3 }, (_, i) => [a.color.getX, a.color.getY, a.color.getZ][i % 3].call(a.color, i / 3 | 0)), 3))      // normalised as stored
     g.setIndex(Array.from(n.geometry.index.array)); g.computeBoundingSphere(); g.userData.shared = true
     SERVED.set(file + ':' + n.name, g)
+    if (n.material?.map && !SERVED.has(file + ':map')) { n.material.map.userData.shared = true; SERVED.set(file + ':map', n.material.map) }
   })
 }
 // the keys the built bodies with a served file cache their batch geometry under (a character's, a bot's, an outfit's)
@@ -9033,8 +9067,12 @@ function animateArtie(a, want, dt, t) {
 // ---- Vito -----------------------------------------------------------------
 const CAP_TEXTURES = new Map()
 const CAP_STRETCH = 1.5
-const CAP_PANEL = { profile: [[0.006, 0.123], [0.035, 0.122], [0.069, 0.108],
-  [0.096, 0.083], [0.115, 0.047], [0.124, 0]], bottom: 0.018, top: 0.10, half: 0.11 }
+const CAP_PANEL = { profile: [[0.006, 0.123], [0.0333, 0.122], [0.0657, 0.108],
+  [0.0914, 0.083], [0.1095, 0.047], [0.118, 0]], bottom: 0.0335, top: 0.0830, half: 0.13, seg: 64 }
+CAP_PANEL.smooth = (p => { const q = i => p[Math.min(p.length - 1, Math.max(0, i))], out = []
+  for (let k = 0; k < p.length - 1; k++) for (let s = 0; s < 2; s++) { const t = s / 2, t2 = t * t, t3 = t2 * t
+    out.push([0, 1].map(j => 0.5 * (2 * q(k)[j] + (q(k + 1)[j] - q(k - 1)[j]) * t + (2 * q(k - 1)[j] - 5 * q(k)[j] + 4 * q(k + 1)[j] - q(k + 2)[j]) * t2 + (3 * q(k)[j] - q(k - 1)[j] - 3 * q(k + 1)[j] + q(k + 2)[j]) * t3))) }
+  return [...out, p[p.length - 1]] })(CAP_PANEL.profile)
 function capSafeAt(v) {
   if (v < 0 || v > 1) return 0
   const y = CAP_PANEL.top + (CAP_PANEL.bottom - CAP_PANEL.top) * v, profile = CAP_PANEL.profile
@@ -9122,13 +9160,40 @@ function capFabric(material) {
   material.customProgramCacheKey = () => 'cap-cloth-1'
 }
 
+// the cap's crown: a surface with its panels, its printed text and its fabric shader, on the cap group
+function vitoCrown(K, cap) {
+  const profile = meshDetail ? CAP_PANEL.profile : CAP_PANEL.smooth, SEG = meshDetail ? 48 : CAP_PANEL.seg
+  const crown = K.add({ g: ['surface', profile.slice().reverse().map(([y, r]) => Array.from({ length: SEG + 1 }, (_, i) => {
+    const a = Math.PI / 2 + i * 2 * Math.PI / SEG, panel = 1 - 0.010 * Math.pow(Math.abs(Math.cos(a * 3)), 12)
+    return [Math.cos(a) * r * panel, y, Math.sin(a) * r * panel * 0.86]
+  }))], m: 'cap', tag: 'crown' }, cap)
+  const ckey = meshDetail ? 'vito:crown:far' : 'vito:crown'
+  let cg = builtGeo.get(ckey)
+  if (!cg) {
+    cg = crown.geometry.clone()
+    const p = cg.attributes.position, uv = cg.attributes.uv
+    for (let i = 0; i < p.count; i++) {
+      uv.setXY(i, p.getZ(i) <= 0 ? 0.5 - Math.atan2(p.getX(i), -p.getZ(i) / 0.86) * 0.115 / (2 * CAP_PANEL.half) : -1,
+        (p.getY(i) - CAP_PANEL.bottom) / (CAP_PANEL.top - CAP_PANEL.bottom))
+    }
+    cg.userData.shared = true
+    cg.userData.print = CAP_PANEL
+    builtGeo.set(ckey, cg)
+  }
+  crown.geometry = cg
+  crown.material = crown.material.clone()
+  capFabric(crown.material)
+  return crown
+}
 function buildVito(H, skin) { return drain(vitoSteps(H, skin)) }
 function* vitoSteps(H, skin, suit) {
   const K = meshKit({ ...skin, ivory: 0xf1efda, ink: 0x24272f,
     hair: { color: new THREE.Color(skin.beard).multiplyScalar(1.35), vertexColors: true }, dark: skin.tyre, steel: skin.frame,
     fold: { color: new THREE.Color(skin.jacket).multiplyScalar(0.55) },
-    seam: { color: new THREE.Color(skin.shirt).multiplyScalar(0.65) } }), add = K.add
+    seam: { color: new THREE.Color(skin.shirt).multiplyScalar(0.65) },
+    ...servedHas('vito', 'map') && { atlas: { color: 0xffffff, roughness: 0.95, map: SERVED.get(MODELS.vito.served + ':map') } } }), add = K.add
   const S = node => servedPart('vito', node), sv = node => servedHas('vito', node)
+  if (servedHas('vito', 'map')) return yield* vitoAtlasSteps(H, K, skin, suit)
   const box = (m, s, p, b = 0.01, tag, node) => add({ g: node && sv(node) ? S(node) : ['box', ...s, b], m, p, tag })
   const orb = (m, r, p, s = [1, 1, 1], tag) => add({ g: ['sphere', r, 20, 14], m, p, s, tag })
   const tube = (m, pts, r, tag) => add({ g: ['tube', pts, r], m, tag })
@@ -9254,26 +9319,8 @@ function* vitoSteps(H, skin, suit) {
   box('ivory', [0.036, 0.008, 0.005], [0, 0.759, -0.180], 0.002, 'teeth')
   yield
   const cap = add({ p: [0, 0.906, -0.03], tag: 'cap' })
-  const profile = CAP_PANEL.profile
-  const crown = K.add({ g: ['surface', profile.slice().reverse().map(([y, r]) => Array.from({ length: 49 }, (_, i) => {
-    const a = Math.PI / 2 + i * Math.PI / 24, panel = 1 - 0.022 * Math.pow(Math.abs(Math.cos(a * 3)), 12)
-    return [Math.cos(a) * r * panel, y, Math.sin(a) * r * panel * 0.86]
-  }))], m: 'cap', tag: 'crown' }, cap)
-  let cg = builtGeo.get('vito:crown')
-  if (!cg) {
-    cg = crown.geometry.clone()
-    const p = cg.attributes.position, uv = cg.attributes.uv
-    for (let i = 0; i < p.count; i++) {
-      uv.setXY(i, p.getZ(i) <= 0 ? 0.5 - p.getX(i) / (2 * CAP_PANEL.half) : -1,
-        (p.getY(i) - CAP_PANEL.bottom) / (CAP_PANEL.top - CAP_PANEL.bottom))
-    }
-    cg.userData.shared = true
-    cg.userData.print = CAP_PANEL
-    builtGeo.set('vito:crown', cg)
-  }
-  crown.geometry = cg
-  crown.material = crown.material.clone()
-  capFabric(crown.material)
+  if (MODELS.vito.capPose) cap.rotation.set(0, MODELS.vito.capPose.yaw || 0, MODELS.vito.capPose.roll || 0)
+  const crown = vitoCrown(K, cap)
   K.add({ g: ['sphere', 0.011, 12, 6], m: 'cap', p: [0, 0.127, 0], s: [1, 0.4, 1], tag: 'button' }, cap)
   K.add({ g: ['lathe', [[0.123, 0], [0.126, 0.008], [0.123, 0.016]], 24],
     m: 'brim', s: [1, 1, 0.86], tag: 'hatband' }, cap)
@@ -9303,6 +9350,91 @@ function* vitoSteps(H, skin, suit) {
   yield
   scooter(front)
   yield
+  if (RIDERS[MODELS.vito.rider]) riderRig(K.root, RIDERS[MODELS.vito.rider], K.materials.skin)
+  return normaliseBuilt(K.root, H)
+}
+
+// the rider rig's per-part data rides on its part as one string in userData (plain metadata survives a clone of the body); each avatar reads it back
+// once, onto its own record `d.rigs`
+const rigAt = (d, n) => { const m = d.rigs ||= new Map(); return m.get(n) || (m.set(n, JSON.parse(n.userData.rig)), m.get(n)) }
+// the vehicle's parts stay in the root; the rider's go under `rider`, pitched about R.waist, and beside it a `leg` a side (its knee, turned
+// about R.hip) holding its `foot` (its shoe): a part's side and place are those of its geometry's centre, the rest foot [y, z] from the hip
+// is kept on the foot with the [y, z] vertices of its soles about its centre, one for each turn of the toe, and the hip's place in the root on the leg;
+// a side's arm parts go under an `arm` group at the shoulder, with the palm's place and the shoulder-to-palm vector on it
+function riderRig(root, R) {
+  const rider = new THREE.Group(), v = a => new THREE.Vector3(...a), box = new THREE.Box3(), waist = v(R.waist)
+  const RG = new Map(), rigOf = n => RG.get(n) || (RG.set(n, {}), RG.get(n))
+  const centre = n => { n.updateMatrix(); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); return box.copy(n.geometry.boundingBox).getCenter(new THREE.Vector3()).applyMatrix4(n.matrix) }
+  const legs = root.children.filter(n => n.geometry && (R.leg.includes(n.userData.part) || R.foot.includes(n.userData.part)))
+  const sideOf = new Map(legs.map(n => [n, Math.sign(centre(n).x)]))
+  const hemPts = []
+  for (const n of root.children) if (n.geometry && n.userData.part === 'shorts') { n.updateMatrix(); const P = n.geometry.attributes.position, q = new THREE.Vector3(); for (let i = 0; i < P.count; i++) hemPts.push(q.fromBufferAttribute(P, i).applyMatrix4(n.matrix).clone()) }
+  const hem = hemPts.length ? hemPts.reduce((b, q) => q.y < b.y ? q : b) : null
+  const armParts = R.arm ? root.children.filter(n => n.geometry && R.arm.tags.includes(n.userData.part)) : []
+  const headParts = R.idle?.head && root.children.some(n => n.material?.userData?.tint) ? root.children.filter(n => R.idle.head.tags.includes(n.userData.part)) : []
+  for (const n of armParts) sideOf.set(n, Math.sign(centre(n).x))
+  rider.userData.part = 'rider'; rider.position.copy(waist); rider.position.y += R.sit || 0
+  for (const n of root.children.filter(n => n.userData.part !== 'scooter' && !legs.includes(n) && !armParts.includes(n) && !headParts.includes(n))) { rider.add(n); n.position.sub(waist) }
+  if (headParts.length) {
+    const head = new THREE.Group(), pivot = v(R.idle.head.pivot)
+    head.userData.part = 'head'; head.position.copy(pivot).sub(waist)
+    for (const n of headParts) { head.add(n); n.position.sub(pivot) }
+    rider.add(head)
+  }
+  for (const side of [-1, 1]) {
+    const hip = v([side * R.hip[0], R.hip[1], R.hip[2]]), leg = new THREE.Group(), foot = new THREE.Group()
+    leg.userData.part = 'leg'; foot.userData.part = 'foot'; leg.userData.side = foot.userData.side = side; rigOf(leg).hip = hip
+    leg.position.copy(hip).sub(rider.position)
+    const mine = legs.filter(n => sideOf.get(n) === side), shoes = mine.filter(n => R.foot.includes(n.userData.part))
+    const rest = shoes.reduce((m, n) => m.add(centre(n)), new THREE.Vector3()).divideScalar(shoes.length).sub(hip), all = [], p = new THREE.Vector3()
+    for (const n of shoes) { const P = n.geometry.attributes.position; for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(n.matrix); all.push([p.y - hip.y - rest.y, p.z - hip.z - rest.z]) } }
+    rigOf(foot).rest = [rest.y, rest.z]; foot.position.set(0, rest.y, rest.z)
+    rigOf(foot).pts = [...new Set(Array.from({ length: 41 }, (_, i) => -R.toe - 0.4 + i * 0.05).map(a => all.reduce((b, q) => q[0] * Math.cos(a) - q[1] * Math.sin(a) < b[0] * Math.cos(a) - b[1] * Math.sin(a) ? q : b)))]
+    for (const n of mine) { (shoes.includes(n) ? foot : leg).add(n); n.position.sub(hip); if (shoes.includes(n)) n.position.sub(foot.position) }
+    const kneeTop = mine.filter(n => R.leg.includes(n.userData.part)).flatMap(n => { n.updateMatrix(); const P = n.geometry.attributes.position, q = new THREE.Vector3(); return Array.from({ length: P.count }, (_, i) => q.fromBufferAttribute(P, i).applyMatrix4(n.matrix).clone()) })
+    if (kneeTop.length && hem) rigOf(leg).cap = { top: [...new Set(Array.from({ length: 31 }, (_, i) => i * 0.04).map(a => kneeTop.reduce((b, q) => q.y * Math.cos(a) - q.z * Math.sin(a) > b.y * Math.cos(a) - b.z * Math.sin(a) ? q : b)))].map(q => [q.y, q.z]), hem: [hem.y - waist.y, hem.z - waist.z] }
+    leg.add(foot); rider.add(leg)
+    const mineArm = armParts.filter(n => sideOf.get(n) === side)
+    if (mineArm.length) {
+      const arm = new THREE.Group(), shoulder = v([side * R.arm.shoulder[0], R.arm.shoulder[1], R.arm.shoulder[2]]), hands = mineArm.filter(n => n.userData.part === 'hand'), tip = []
+      arm.userData.part = 'arm'; arm.userData.side = side; arm.position.copy(shoulder).sub(waist)
+      for (const n of hands) { const P = n.geometry.attributes.position; for (let i = 0; i < P.count; i++) tip.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(n.matrix)) }
+      const front = Math.min(...tip.map(q => q.z)), palm = tip.filter(q => q.z < front + R.arm.palm).reduce((m, q) => m.add(q), new THREE.Vector3())
+      rigOf(arm).palm = palm.divideScalar(tip.filter(q => q.z < front + R.arm.palm).length || 1)
+      rigOf(arm).rest = rigOf(arm).palm.clone().sub(shoulder); rigOf(arm).len = rigOf(arm).rest.length() || 1
+      for (const n of mineArm) { arm.add(n); n.position.sub(shoulder) }
+      arm.updateMatrix(); arm.matrixAutoUpdate = false       // ridePose composes its matrix: a turn and a stretch along the arm
+      rider.add(arm)
+    }
+  }
+  for (const [n, o] of RG) n.userData.rig = JSON.stringify(o)
+  root.add(rider)
+}
+
+// Vito from the file's parts: one atlas, each part a node (the suit's tailored ones end in _s, the far ones in _far); each part's tags are the
+// code-built part's, so the seat's fold, the scooter's hiding, the stains and the wheels' spin work as they did. The crown stays the page's own
+function* vitoAtlasSteps(H, K, skin, suit) {
+  const add = K.add, far = meshDetail ? '_far' : ''
+  const node = n => suit && servedHas('vito', n + '_s' + far) ? n + '_s' + far : servedHas('vito', n + far) ? n + far : n
+  const has = n => servedHas('vito', node(n)) && (!far || node(n).endsWith('_far'))       // far: only the parts that have a far node
+  const at = (n, tag, parent) => has(n) && add({ g: ['served', 'vito', node(n)], m: 'atlas', tag }, parent)
+  const tinted = { ...skin, beard: new THREE.Color(skin.beard).multiplyScalar(1.35).getHex() }
+  K.materials.atlas.userData.tint = Array.from({ length: 15 }, (_, k) => skinHex(tinted[MODELS.vito.tint[k]]) ?? 0xffffff)
+  const scooter = add({ tag: 'scooter' })
+  for (const n of ['deck', 'tape', 'frame', 'grip', 'seat', 'basket', 'drinks']) at(n, undefined, scooter)
+  for (const [n, p] of [['wheelF', [0, 0.115, -0.33]], ['wheelR', [0, 0.095, 0.17]]]) if (has(n))
+    add({ p, tag: 'wheel', children: [{ g: ['served', 'vito', node(n)], m: 'atlas' }] }, scooter)
+  yield
+  for (const [n, tag] of [['shoeN', 'shoe'], ['shoeP', 'shoe'], ['soleN', 'shoe'], ['soleP', 'shoe'], ['shinN', 'knee'], ['shinP', 'knee'], ['trouserN', 'knee'], ['trouserP', 'knee'],
+    ['shortN', 'shorts'], ['shortP', 'shorts'], ['tee', 'shirt'], ['buttons', 'jacket'], ['jacket', 'jacket'], ['sleeveN', 'sleeve'], ['sleeveP', 'sleeve'], ['collar', 'collar'],
+    ['handN', 'hand'], ['handP', 'hand'], ['neck', 'face'], ['skull', 'face'], ['face', 'face'], ['eyes', 'face'], ['nose', 'face'], ['mouth', 'face'], ['ear', 'face'], ['hair', 'hair'], ['beard', 'beard'], ['mou', 'moustache'], ['brow', 'brow'], ['glass', 'glasses']]) at(n, tag)
+  yield
+  const cap = add({ p: [0, 0.906, -0.03], tag: 'cap' }), capPose = MODELS.vito.capPose
+  vitoCrown(K, cap)
+  for (const [n, tag] of [['bill', 'brim'], ['capbits', 'hatband']]) { const m = at(n, tag, capPose ? cap : undefined); if (m && capPose) m.position.set(0, -0.906, 0.03) }     // inside the cap group: the file's parts are in the body's frame
+  if (capPose) cap.rotation.set(0, capPose.yaw || 0, capPose.roll || 0)
+  yield
+  if (RIDERS[MODELS.vito.rider]) riderRig(K.root, RIDERS[MODELS.vito.rider], K.materials.skin)
   return normaliseBuilt(K.root, H)
 }
 
@@ -9330,10 +9462,131 @@ function animateVito(a, want, dt, t) {
   d.spin += P.spin * dt
   for (const w of d.tagged.wheel || []) w.rotation.x = -d.spin
   const u = a.shotGun === BELLY ? Math.min(1, (t - a.shotAt) / 650) : 1, k = (1 - u) ** 2
-  d.tilt.rotation.x = -(d.lean + 1.25 * k - 0.2 * Math.sin(Math.PI * u) * (1 - u)) + d.shot
+  const R = RIDERS[MODELS[a.spec.model || 'man'].rider], rig = R && d.tagged.rider, wheels = rig && !k && (d.wheels ||= rideWheelsOf(d))
+  // a scooter on the road keeps its wheels there: its rider leans, and the bob and the aim's tilt are his. In the air it pitches about the
+  // contact of the wheel that is down (the rear one tipped up, the front one tipped down), which stays on the capsule's floor
+  const flat = wheels && wheels.length > 1, grounded = flat && want < 2, H = a.height || 1
+  if (grounded) d.lean = 0
+  d.tilt.rotation.x = -(d.lean + 1.25 * k - 0.2 * Math.sin(Math.PI * u) * (1 - u)) + (grounded ? 0 : d.shot)
   d.root.scale.set(1 + 0.18 * k, 1 - 0.3 * k, 1 + 0.18 * k)
-  if (k || d.kick) { const s = d.sole || (d.sole = soleOf(d.tilt)), c = Math.cos(d.tilt.rotation.x), n = Math.sin(d.tilt.rotation.x)
+  const bob = flat ? Math.sin(t / 1000 * P.rate) * P.bob * H : 0
+  d.root.position.y -= bob
+  if (flat) {
+    const base = d.base ||= d.tilt.position.clone(), p = d.tilt.rotation.x, c = Math.cos(p), n = Math.sin(p), [y, z] = wheels[p > 0 ? 0 : 1]
+    d.tilt.position.set(0, base.y + y - (y * c - z * n), z - (y * n + z * c))
+    d.tilt.position.y += Math.max(0, base.y + Math.min(...wheels.map(w => w[0])) - Math.min(...wheels.map(w => d.tilt.position.y + w[0] * c - w[1] * n)))
+  }
+  if (k || d.kick) { const s = d.sole || (d.sole = (rig && ridePose(d, R, RIDE_REST), soleOf(d.tilt))), c = Math.cos(d.tilt.rotation.x), n = Math.sin(d.tilt.rotation.x)
     d.root.position.y -= Math.min(0, (d.tilt.position.y + Math.min(...s.map(p => p[0] * c - p[1] * n))) * d.root.scale.y) }
+  if (rig) ridePose(d, R, riderState(a, d, R, want, dt, grounded, bob / (d.tilt.children[0].scale.x || 1), t))
+}
+// [y, z] the lowest point of each wheel in the tilt group's frame (the wheels unspun, so it is the same whenever it is read), the rear wheel first
+function rideWheelsOf(d) {
+  const v = new THREE.Vector3(), spun = d.tagged.wheel.map(w => w.rotation.x)
+  d.tagged.wheel.forEach(w => { w.rotation.x = 0 })
+  d.tilt.updateWorldMatrix(true, true)
+  const inv = d.tilt.matrixWorld.clone().invert(), out = d.tagged.wheel.map(w => { let lo = Infinity, front = Infinity, back = -Infinity
+    w.traverse(m => { const P = m.isMesh && m.geometry.attributes.position
+      for (let i = 0; P && i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); lo = Math.min(lo, v.y); front = Math.min(front, v.z); back = Math.max(back, v.z) } })
+    return [lo, (front + back) / 2] }).sort((p, q) => q[1] - p[1])
+  d.tagged.wheel.forEach((w, i) => { w.rotation.x = spun[i] })
+  d.tilt.updateWorldMatrix(true, true)
+  return out
+}
+
+// the rider's pose: the body's pitch (forward, rad), its drop (the dip into a push included) and bob, and a side's leg [swing back (rad), its
+// length against rest, the foot's pitch (rad, toe down is negative)]. The legs are turned back by the body's pitch, and each hip stays where
+// the deck holds it, the push leg's following the dip, and each arm keeps its palm on the grip
+const RIDE_REST = { pitch: 0, drop: 0, dip: 0, bob: 0, roll: 0, leg: [[0, 1, 0], [0, 1, 0]] }
+function ridePose(d, R, p) {
+  const rider = d.tagged.rider[0], c = Math.cos(p.pitch), s = Math.sin(p.pitch), y = R.waist[1] + (R.sit || 0) - p.drop + p.bob
+  rider.rotation.x = -p.pitch
+  rider.position.y = y
+  for (const n of d.tagged.leg) {
+    const i = n.userData.side > 0 ? 1 : 0, h = rigAt(d, n).hip, hy = h.y + (n.userData.side === R.push.side ? -p.dip : R.stand || 0) - y, hz = h.z - R.waist[2]
+    n.position.set(h.x, hy * c - hz * s, hy * s + hz * c)
+    n.rotation.x = p.pitch - capSwing(n, R, p, p.leg[i][0], y, c, s, h.y + (n.userData.side === R.push.side ? -p.dip : R.stand || 0), rigAt(d, n))
+  }
+  for (const n of d.tagged.foot) {
+    const [fy, fz] = rigAt(d, n).rest, [swing, e, tilt] = p.leg[n.userData.side > 0 ? 1 : 0]
+    n.position.set(0, fy * e, fz * e); n.rotation.x = tilt + swing
+  }
+  for (const n of d.tagged.head || []) n.rotation.set(p.head ? p.head[1] : 0, p.head ? p.head[0] : 0, 0)
+  // the whole scooter rolls about its wheels' contact line
+  const w0 = d.wheels && d.wheels[0], roll = p.roll || 0
+  if (w0 && (roll || d.tilt.rotation.z)) { d.tilt.rotation.z = roll; d.tilt.position.x = w0[0] * Math.sin(roll) }
+  // each arm turns about its shoulder to keep its palm where the file puts it on the grip, and is scaled to reach it
+  const t = d.armTmp ||= { v: new THREE.Vector3(), w: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(1, 0, 0), one: new THREE.Vector3(1, 1, 1), m: new THREE.Matrix4(), s: new THREE.Matrix4() }
+  for (const n of d.tagged.arm || []) {
+    const U = rigAt(d, n)
+    t.v.copy(U.palm).sub(rider.position).applyAxisAngle(t.x, p.pitch).sub(n.position)
+    const L = t.v.length() || 1, e = clamp(L / U.len, R.arm.reach[0], R.arm.reach[1]) - 1, u = t.w.copy(U.rest).normalize()
+    t.q.setFromUnitVectors(u, t.v.divideScalar(L))
+    t.m.compose(n.position, t.q, t.one).multiply(t.s.set(1 + e * u.x * u.x, e * u.x * u.y, e * u.x * u.z, 0, e * u.x * u.y, 1 + e * u.y * u.y, e * u.y * u.z, 0, e * u.x * u.z, e * u.y * u.z, 1 + e * u.z * u.z, 0, 0, 0, 0, 1))
+    n.matrix.copy(t.m); n.matrixWorldNeedsUpdate = true
+  }
+}
+// a leg's swing (rad, back positive), cut so the knee's top is no deeper into the shorts than `kneeIn` over its rest depth: the knee's top
+// from the hip, turned by the swing, against the hem, turned by the body's pitch (the rider's frame y at `y`, pitch cosine `c` and sine `s`)
+function capSwing(n, R, p, swing, y, c, s, hipY, G) {
+  const U = G.cap
+  if (!U || R.kneeIn === undefined || swing >= 0) return swing
+  const rest = Math.max(...U.top.map(q => q[0])) + G.hip.y - (R.waist[1] + (R.sit || 0) + U.hem[0])
+  const rise = L => { const k = hipY + Math.max(...U.top.map(q => q[0] * Math.cos(L) - q[1] * Math.sin(L))), hm = y + U.hem[0] * c + U.hem[1] * s
+    return (k - hm) - rest }
+  const m = -swing
+  if (rise(m) <= R.kneeIn) return swing
+  let lo = 0, hi = m
+  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; rise(mid) > R.kneeIn ? hi = mid : lo = mid }
+  return -lo
+}
+// the push foot's [y, z, pitch] from the hip over a push's cycle: planted toe down and sweeping back with its lowest point `plant` above the
+// road (the body's dip counted), lifting and returning, resting, reaching down; `planted` is how far into the plant it is
+function pushShape(R, ph) {
+  const P = R.push, ease = u => u * u * (3 - 2 * u), plant = (P.stroke[1] - P.stroke[0]) / P.every, back = plant + P.recover, reach = 1 - P.reach
+  return ph < plant ? 1 : ph < back ? 1 - ease((ph - plant) / P.recover) : ph < reach ? 0 : ease((ph - reach) / P.reach)
+}
+function pushFoot(R, pts, rest, ph, dip) {
+  const P = R.push, ease = u => u * u * (3 - 2 * u), zA = P.stroke[0], zB = P.stroke[1], plant = (zB - zA) / P.every, back = plant + P.recover, reach = 1 - P.reach
+  const angle = pushShape(R, ph) * -R.toe, y0 = angle => P.plant - Math.min(...pts.map(q => q[0] * Math.cos(angle) - q[1] * Math.sin(angle))) - (R.hip[1] - dip)
+  const yG = y0(-R.toe)
+  if (ph < plant) return [y0(angle), zA + (zB - zA) * ph / plant, angle]
+  if (ph < back) { const u = (ph - plant) / P.recover; return [yG + (rest[0] - yG) * ease(u) + P.lift * Math.sin(Math.PI * u) * (1 - u), zB + (rest[1] - zB) * ease(u), angle] }
+  if (ph < reach) return [rest[0], rest[1], 0]
+  const u = (ph - reach) / P.reach
+  return [rest[0] + (yG - rest[0]) * ease(u), rest[1] + (zA - rest[1]) * ease(u), angle]
+}
+// a pose from the avatar's state: the push's phase turns with the distance rolled, crouch eases out after a takeoff and a touchdown, tuck
+// builds towards the top of a jump
+function riderState(a, d, R, want, dt, grounded, bob, t) {
+  const s = d.ride ||= { phase: 0, w: 0, air: 0, cr: 0, cw: 0, tk: 0, vy: 0, in: false, y: null, iw: 0 }, P = R.push, k = d.tilt.children[0].scale.x || 1
+  const y = a.at ? a.at.y : 0, air = want === 2 || want === 3, moving = want === 1 && a.v > 0.5
+  s.vy += ((s.y === null || !dt ? 0 : (y - s.y) / dt) - s.vy) * timeShare(dt, 0.3); s.y = y
+  if (a.hold === 'sit') return RIDE_REST
+  if (air !== s.in) { s.in = air; s.air = 0; s.cr = 1 }
+  s.air += dt
+  s.cr = Math.max(0, s.cr - dt / R.crouch.s)
+  s.cw += (s.cr * s.cr - s.cw) * timeShare(dt, 0.5)
+  s.tk += ((air ? clamp(1 - Math.abs(s.vy) / R.tuck.vy, 0, 1) * clamp(s.air / R.tuck.in, 0, 1) : 0) - s.tk) * timeShare(dt, 0.35)
+  s.w += ((moving ? 1 : 0) - s.w) * timeShare(dt, 0.2)
+  if (moving) s.phase = (s.phase + a.v / k / P.every * dt) % 1
+  else if (s.w < 0.02) s.phase = 0
+  const hold = Math.max(s.cw, s.tk), plant = (P.stroke[1] - P.stroke[0]) / P.every, speed = clamp(a.v / (a.spec.speed || 1), 0, 1.2)
+  const dip = s.w * P.dip * pushShape(R, s.phase), swing = s.cw * R.crouch.swing + s.tk * R.tuck.swing, deckSwing = s.cw * R.crouch.swing * R.crouch.deck + s.tk * R.tuck.swing * R.tuck.deck
+  const pitch = R.lean[0] + (R.lean[1] - R.lean[0]) * speed + s.w * P.surge * Math.sin(Math.PI * Math.min(1, s.phase / plant)) + s.cw * R.crouch.pitch + s.tk * R.tuck.pitch - (grounded ? d.shot : 0)
+  const leg = [-1, 1].map(side => {
+    if (side !== P.side) return [-deckSwing, 1, 0]
+    if (s.w < 0.001) return [-swing, 1, 0]
+    const foot = d.tagged.foot.find(n => n.userData.side === side), rest = rigAt(d, foot).rest, L = Math.hypot(...rest), w = s.w * (1 - hold), f = pushFoot(R, rigAt(d, foot).pts, rest, s.phase, dip)
+    const to = [rest[0] + (f[0] - rest[0]) * w, rest[1] + (f[1] - rest[1]) * w]
+    return [Math.atan2(to[1], -to[0]) - Math.atan2(rest[1], -rest[0]) - swing, clamp(Math.hypot(...to) / L, 0.85, 1), f[2] * w]
+  })
+  // at rest only: the layer eases in once he is still on the road and out as he pushes, crouches or tucks
+  const I = R.idle, quiet = !!I && want === 0 && !air && a.v < 0.5
+  s.iw += ((quiet ? 1 : 0) - s.iw) * timeShare(dt, 0.12)
+  const iw = I ? s.iw * (1 - Math.max(s.cw, s.tk, s.w)) : 0, ph = (t || 0) / 1000, breath = I ? iw * Math.sin(ph * I.breath.rate) : 0, lift = I ? iw * (0.5 + 0.5 * Math.sin(ph * I.breath.rate)) : 0
+  return { pitch: pitch + (I ? breath * I.breath.pitch : 0), drop: s.cw * R.crouch.drop + dip - s.tk * R.tuck.rise - (I ? lift * I.breath.rise : 0), dip, bob, leg,
+    head: I && [iw * I.head.yaw * Math.sin(ph * I.head.rate + 1), iw * I.head.pitch * Math.sin(ph * I.head.rate * 1.7)], roll: I ? iw * I.sway.roll * Math.sin(ph * I.sway.rate + 2) : 0 }
 }
 
 // ---- Vito's screen form ---------------------------------------------------
@@ -11881,9 +12134,10 @@ function capeSeated(skin, S) {
   }
   if (S && parts.length) {
     const p = g.attributes.position.clone(), N = skin.attributes.normal, n = N.clone(), v = new THREE.Vector3(), kept = parts.filter(q => !has(q, S.hide))
+    const O = new THREE.Vector3(...(skin.userData.origin || [0, 0, 0]))       // a batch under a rig group is in that group's frame: the pivot is in the model's
     for (const f of S.fold) { const turn = new THREE.Matrix4().makeRotationX(f.deg * Math.PI / 180)
-      for (const i of ids(...f.tags)) { const at = new THREE.Vector3(Math.sign(P.getX(i)) * f.at[0], f.at[1], f.at[2])
-        p.setXYZ(i, ...v.fromBufferAttribute(P, i).sub(at).applyMatrix4(turn).add(at).toArray()); n.setXYZ(i, ...v.fromBufferAttribute(N, i).applyMatrix4(turn).toArray()) } }
+      for (const i of ids(...f.tags)) { const at = new THREE.Vector3(Math.sign(P.getX(i) + O.x) * f.at[0], f.at[1], f.at[2])
+        p.setXYZ(i, ...v.fromBufferAttribute(P, i).add(O).sub(at).applyMatrix4(turn).add(at).sub(O).toArray()); n.setXYZ(i, ...v.fromBufferAttribute(N, i).applyMatrix4(turn).toArray()) } }
     g = variantOf(skin); g.setAttribute('position', p); g.setAttribute('normal', n)
     g.setIndex(kept.flatMap(q => [...skin.index.array.subarray(q.start, q.start + q.count)]))
     let start = 0; g.userData.parts = kept.map(q => ({ ...q, start: (start += q.count) - q.count }))
@@ -12648,7 +12902,11 @@ function handSocket(a, side = 1, tag = 'hand') {
       if (x * side > right) { right = x * side; best = { object, point } }
     }
   })
-  if (best) return best
+  if (best) {
+    const off = MODELS[a.spec.model || 'man'].gripOffset
+    if (off) best.point.add(new THREE.Vector3(off[0] * side, off[1], off[2]))
+    return best
+  }
   const C = a.spec, object = a.built ? a.built.tilt : a.mesh
   const reach = MODELS[C.model || 'man'].gripReach
   const point = new THREE.Vector3(C.r * reach, -(C.h + C.r) * 0.60, -C.r * 0.80)
