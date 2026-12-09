@@ -1383,19 +1383,19 @@ const GORE = { color: 0x8e1c1c, dry: 0.4, stone: 0x2a2724, bone: 0xded6c2,
   rays: 3, queue: 48, perHit: 4, death: { blood: 1.6, pool: 1, smear: 2 }, kill: { blood: 3, streaks: 24, pool: 1.5, shake: 0.14 } }
 const GUN_ROW = { ammo: Infinity, drop: false, pellets: 1, spread: 0 }      // what a GUNS row is unless it says otherwise
 const GUNS = [
-  { name:'Pistol', drop:true, scar:'hole',  rate:0.34, dmg:18, spread:0.010, range:60, knock:3.0, color:0xffd479 },
-  { name:'Scatter', drop:true, scar:'hole', rate:0.80, dmg: 7, spread:0.075, pellets:8, range:16, knock:1.4, ammo:28,       color:0xff9e64 },
+  { name:'Pistol', drop:true, scar:'hole',  rate:0.34, dmg:18, spread:0.010, range:60, knock:3.0, color:0xffd479, long:false },
+  { name:'Scatter', long:true, drop:true, scar:'hole', rate:0.80, dmg: 7, spread:0.075, pellets:8, range:16, knock:1.4, ammo:28,       color:0xff9e64 },
   { name:'Needler', drop:true, scar:'hole', rate:0.09, dmg: 5, spread:0.026, range:45, knock:0.6, ammo:110,      color:0x7ee787 },
   { name:'Railer', drop:true, scar:'scorch',  rate:1.15, dmg:55, range:90, knock:11,  ammo:9,        color:0xff7b72,
     look:'beam', style:'spiral' },
 
   { name:'Bitter Sword', rate:0.80, dmg:24, spread:0.30, pellets:7, range: 4.4, knock: 8.0,
     color:0xff6b5a, melee:true },
-  { name:'Lance', scar:'scorch',        rate:1.60, dmg:48, range:72,   knock: 6.0,
+  { name:'Lance', long:true, scar:'scorch',        rate:1.60, dmg:48, range:72,   knock: 6.0,
     color:0x5ad1ff, windup:0.75, look:'beam', style:'lance' },
-  { name:'Sparker', scar:'scorch',      rate:0.85, dmg: 9, spread:0.03, range:38,   knock: 0.8,
+  { name:'Sparker', long:true, scar:'scorch',      rate:0.85, dmg: 9, spread:0.03, range:38,   knock: 0.8,
     color:0xf2e05a, burst:3, burstGap:0.09 },
-  { name:'Slug', scar:'hole',         rate:1.00, dmg:10, spread:0.11, pellets:7, range:15,   knock: 2.6,
+  { name:'Slug', long:true, scar:'hole',         rate:1.00, dmg:10, spread:0.11, pellets:7, range:15,   knock: 2.6,
     color:0xff9ad1 },
   { name:'Hammer',       rate:1.45, dmg:22, spread:0.52, pellets:7, range: 5.6, knock:16.0,
     color:0x9aa0b5, melee:true },
@@ -1634,8 +1634,8 @@ const LEVELS = [
       '20 .8 20 Crate', '21.7 .8 20 Crate', '20.85 2.4 20 Crate', '-20 .8 -20 Crate', '36 .25 -30 Kryptonite'],
     reach: ['pads', '0 2.8 0', '0 6.4 44.64', '44.64 6.4 0', '-44.64 6.4 0', '0 6.4 -44.64', ['q', '53.6 6.4 53.6'], '0 12.2 0'],
     theme: { textures: {
-      floor: { color: { 512: 'foundry-floor-512.1faa1566.webp', 1024: 'foundry-floor-1024.aa7b1cbf.webp' }, normal: { 1024: 'foundry-floor-n-1024.af38f830.webp' } },
-      wall: { color: { 512: 'foundry-wall-512.4738720b.webp', 1024: 'foundry-wall-1024.4d88d66c.webp' }, normal: { 1024: 'foundry-wall-n-1024.ef7f424d.webp' } }
+      floor: { color: { 512: 'foundry-floor-512.c5d9dc23.webp', 1024: 'foundry-floor-1024.a3bc9330.webp' }, normal: { 1024: 'foundry-floor-n-1024.e6804921.webp' } },
+      wall: { color: { 512: 'foundry-wall-512.f8bce24f.webp', 1024: 'foundry-wall-1024.a27c73af.webp' }, normal: { 1024: 'foundry-wall-n-1024.950b103e.webp' } }
     } } },
   { name: 'Sprawl', gen: { kind: 'sprawl', seed: 1337, size: 2 }, objects: ['0 .25 0 Kryptonite'], reach: ['pads'],
     theme: { textures: {
@@ -7109,10 +7109,10 @@ function animProfile(spec) {
   const P = [
     at(K.idle),
     at(K.run, { paced: true, v: run }),
-    spec.jet ? at(K.hover, { hold: M.hold }) : at(K.jump, { once: true, fade: M.jumpFade }),
+    spec.jet ? at(K.hover) : at(K.jump, { once: true, fade: M.jumpFade }),
     at(K.fall),
     at(K.idle),
-    spec.jet ? at(K.hover, { hold: M.hold }) : at(K.fall),
+    spec.jet ? at(K.hover) : at(K.fall),
     at(K.fall),
   ]
   if (K.sprint) P.sprint = at(K.sprint, { paced: true, v: spec.speed, at: (run + spec.speed) / 2 })
@@ -12257,7 +12257,7 @@ function drawThrust(id, fuel, anim, t) {
   const a = avatars.get(id), F = a && JET_FX[GAME.participant(id, a.cid).jet?.fx]
   if (!F) return
   if (a.fuelSeen !== fuel) { if (fuel < a.fuelSeen - 0.004) a.thrustAt = t; a.fuelSeen = fuel }
-  const left = F.hold * 1000 - (t - a.thrustAt), hover = (anim === 2 || anim === 5) && F.idle > 0      // airborne in the hover pose, burning or between thrusts
+  const left = F.hold * 1000 - (t - (a.thrustAt ?? -Infinity)), hover = (anim === 2 || anim === 5) && F.idle > 0      // airborne in the hover pose, burning or between thrusts
   if (!a.mesh.visible || anim < 2 || !(left > 0 || hover)) return
   const k = left > 0 ? F.idle + (1 - F.idle) * Math.min(1, left / 120) : F.idle      // the share of the full flame: a thrust burns it whole and eases down to the idle
   const m = poolMesh(thrustPool, avatarGroup, () => new THREE.Mesh(undefined,
@@ -12988,8 +12988,8 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
     }
     if (prev && prev !== next) {
       if (a.anim === want) next.time = prev.time / prev.getClip().duration * next.getClip().duration
-      const air = want === 1 && (prevP === a.prof[2] || prevP === a.prof[3]), M = MODELS[a.spec.model || 'man']
-      if (air) a.touchAt = t
+      const lands = (want === 0 || want === 1) && (prevP === a.prof[2] || prevP === a.prof[3]), air = lands && want === 1, M = MODELS[a.spec.model || 'man']
+      if (lands) a.touchAt = t      // a landing into a move or the idle: no foot joint drawn below its standing height for a moment
       next.crossFadeFrom(prev, p.fade ?? (air ? M.landFade : want === 3 && prevP === a.prof[2] ? M.fallFade : undefined) ?? 0.18)
     }
     a.anim = want; a.gait = gait
@@ -13024,6 +13024,8 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
       a.swayT = (a.swayT || 0) + (a.actions[a.prof[0].clip]?.paused ? 0 : dt * 1000)
       for (const [p, list] of MODELS[a.spec.model || 'man'].sway || []) turn(a.mesh, list, w * Math.sin(a.swayT / p + a.cid * 1.7))
       k.position.y += (w && w * (a.ankle - ankleOf(a.mesh))) - a.drop * (1 - w - v)
+      const held = (t - (a.touchAt ?? -Infinity)) / ((MODELS[a.spec.model || 'man'].landHold || 0) * 1000)      // 0 at the touchdown, 1 as the hold ends
+      if (want === 0 && held < 1) k.position.y += (1 - held) * (a.footLow - footLowOf(a.mesh))      // pinned at the touchdown, easing off to nothing by the hold's end
     }
   }
   if (want === 'crouchRun') { const k = a.mesh.children[0], y = ankleOf(a.mesh); turn(a.mesh, MODELS[a.spec.model || 'man'].crouchRun); k.position.y += y - ankleOf(a.mesh) }
