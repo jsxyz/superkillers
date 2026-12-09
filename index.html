@@ -12087,6 +12087,9 @@ function* avatarSteps(id, cid, cap, body) {
     mesh.traverse(m => { if (m.isSkinnedMesh) for (const d of avatars.get(id).detail || []) if (d.mesh === m) for (const g of [d.near, d.far]) g?.attributes.skinIndex && skinPick(g, m.skeleton.bones.length) })
     avatars.get(id).probes = skinProbes(mesh.children[0])
   }
+  // the standing landing's foot vertices, for each geometry the body can wear (its own and its LODs'): made here, and not on a landing's first frame
+  for (const m of mesh.getObjectsByProperty('isSkinnedMesh', true)) footVertsOf(m)
+  for (const d of avatars.get(id).detail || []) for (const g of [d.near, d.far]) if (g?.attributes.skinIndex) footVertsOf(d.mesh, g)
   return mesh
 }
 
@@ -13043,7 +13046,7 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
       for (const [p, list] of MODELS[a.spec.model || 'man'].sway || []) turn(a.mesh, list, w * Math.sin(a.swayT / p + a.cid * 1.7))
       k.position.y += (w && w * (a.ankle - ankleOf(a.mesh))) - a.drop * (1 - w - v)
       const held = (t - (a.touchAt ?? -Infinity)) / ((MODELS[a.spec.model || 'man'].landHold || 0) * 1000)      // 0 at the touchdown, 1 as the hold ends
-      if (want === 0 && held < 1) k.position.y += (1 - held) * Math.max(0, a.footLow - footLowOf(a.mesh))      // lifted to its standing height at the touchdown, easing off to nothing by the hold's end
+      if (want === 0 && held < 1) k.position.y += (1 - held) * Math.max(0, a.footLow - footLowOf(a.mesh), -(a.spec.h + a.spec.r) - drawnLowOf(a.mesh))      // the larger of the foot joints lifted to their standing height and the feet's drawn bottom lifted to the capsule bottom, at the touchdown, easing off to nothing by the hold's end
     }
   }
   if (want === 'crouchRun') { const k = a.mesh.children[0], y = ankleOf(a.mesh); turn(a.mesh, MODELS[a.spec.model || 'man'].crouchRun); k.position.y += y - ankleOf(a.mesh) }
@@ -13087,6 +13090,37 @@ const footLowOf = root => { root.updateMatrixWorld(true); let y = Infinity
     else if (/^ball(_leaf)?_[lr]$/.test(b.name)) y = Math.min(y, root.worldToLocal(b.getWorldPosition(new THREE.Vector3())).y)
   }
   return y }
+// the vertices of a skinned mesh weighted wholly to foot bones (leg_lower*, foot*, ball*), kept per geometry in typed arrays: built with the avatar, once per geometry
+const footVerts = new WeakMap()
+let footM, footN, footV, footRow = new Float64Array(256)      // the matrices made on first use: a realm without three never meets them
+function footVertsOf(n, g = n.geometry) {
+  let S = footVerts.get(g)
+  if (!S) {
+    const p = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, foot = n.skeleton.bones.map(b => /^(leg_lower|foot|ball)/.test(b.name)), at = []
+    for (let i = 0; i < p.count; i++) { let t = 0; for (let k = 0; k < 4; k++) if (foot[si.getComponent(i, k)]) t += sw.getComponent(i, k); if (t > 0.99) at.push(i) }
+    S = { foot, n: at.length, xyz: new Float32Array(at.length * 3), bone: new Uint16Array(at.length * 4), w: new Float32Array(at.length * 4) }
+    at.forEach((i, r) => { S.xyz.set([p.getX(i), p.getY(i), p.getZ(i)], r * 3); for (let k = 0; k < 4; k++) { S.bone[r * 4 + k] = si.getComponent(i, k); S.w[r * 4 + k] = sw.getComponent(i, k) } })
+    footVerts.set(g, S)
+  }
+  return S
+}
+// the lowest drawn point of a body's FEET, in its root's frame: those vertices skinned for their y alone (the y row of each foot bone's skin matrix, blended by the vertex's weights). A mesh with
+// no index entries is not drawn (as extremeY). Exact for those vertices, a few tens of microseconds; extremeY, which skins the whole body, costs 1-10 ms a frame.
+function drawnLowOf(root) {
+  root.updateMatrixWorld(true); let y = Infinity
+  footM ||= new THREE.Matrix4(); footN ||= new THREE.Matrix4(); footV ||= new THREE.Vector3()
+  for (const n of root.getObjectsByProperty('isSkinnedMesh', true)) {
+    const g = n.geometry, bones = n.skeleton.bones
+    if (g.index && !g.index.count) continue
+    const S = footVertsOf(n)
+    if (!S.n) continue
+    if (footRow.length < bones.length * 4) footRow = new Float64Array(bones.length * 4)
+    for (let j = 0; j < bones.length; j++) if (S.foot[j]) { const e = footM.multiplyMatrices(n.bindMatrixInverse, footN.multiplyMatrices(bones[j].matrixWorld, n.skeleton.boneInverses[j])).multiply(n.bindMatrix).premultiply(n.matrixWorld).elements; footRow[j * 4] = e[1]; footRow[j * 4 + 1] = e[5]; footRow[j * 4 + 2] = e[9]; footRow[j * 4 + 3] = e[13] }
+    for (let r = 0; r < S.n; r++) { const x = S.xyz[r * 3], yy = S.xyz[r * 3 + 1], z = S.xyz[r * 3 + 2]; let h = 0
+      for (let k = 0; k < 4; k++) { const w = S.w[r * 4 + k]; if (w) { const o = S.bone[r * 4 + k] * 4; h += w * (footRow[o] * x + footRow[o + 1] * yy + footRow[o + 2] * z + footRow[o + 3]) } }
+      if (h < y) y = h }
+  }
+  const e = root.matrixWorld.elements; return isFinite(y) ? root.worldToLocal(footV.set(e[12], y, e[14])).y : Infinity }
 const ankleOf = root => { root.updateMatrixWorld(true); return Math.min(...root.getObjectsByProperty('isBone', true).filter(b => b.name.startsWith('leg_lower')).map(b => root.worldToLocal(b.localToWorld(new THREE.Vector3(0, b.position.length(), 0))).y)) }
 // turns [bone, x, y, z] rad by weight w on a rig, y and z mirrored on the right
 // the idle's trunk and head pulled toward the clip's own mean pose by w, keeping the model's idleCalm.keep of their swing
