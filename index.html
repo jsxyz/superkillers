@@ -1940,7 +1940,7 @@ const VEHICLES = [
 //   distance m each next level starts at
 // VEHICLE_STYLES: by VEHICLES row, one entry per variant: its style in CAR_MODELS and the paints a car of it picks from
 //   by its seed
-const CAR_MODELS = { file: 'cars.14a2acff.glb', wheel: 'wheel', lods: [14, 40] }
+const CAR_MODELS = { file: 'cars.8589cd1b.glb', wheel: 'wheel', lods: [14, 40] }
 const VEHICLE_STYLES = {
   Car: [
     { style: 'sedan', paints: [0x7d1d22, 0x24345a, 0xd8dbde, 0x3e4248, 0x56606b, 0x17564a] },
@@ -1954,6 +1954,24 @@ const VEHICLE_STYLES = {
     { style: 'suv', paints: [0x2a5a3e, 0x4a5d3f, 0x6b5a45] },
     { style: 'suv', paints: [0x8f9aa3, 0xb8bec6, 0xd8dbde] },
     { style: 'suv', paints: [0x34383e, 0x7a1420, 0x1e2b44] },
+  ],
+  'Sports car': [
+    { style: 'coupe', paints: [0xc41f2a, 0x1d4f9c, 0xf2f2ee, 0x2a2d33, 0xe8a317] },
+    { style: 'coupe', paints: [0xd63c32, 0xb3202a, 0xe8541f] },
+    { style: 'coupe', paints: [0xe2e4e7, 0xf2f2ee, 0xc8ccd2] },
+    { style: 'coupe', paints: [0x284b89, 0x1b2f5e, 0x3a6fb5] },
+  ],
+  Van: [
+    { style: 'minivan', paints: [0xb8bec6, 0x2c6fbb, 0x7a1420, 0x17564a] },
+    { style: 'minivan', paints: [0xe6e6df, 0xf1f1ee, 0xd8dbde] },
+    { style: 'minivan', paints: [0x3a7d44, 0x2a5a3e, 0x4a5d3f] },
+    { style: 'minivan', paints: [0x6b7178, 0x56606b, 0x34383e] },
+  ],
+  Truck: [
+    { style: 'pickup', paints: [0x2c6fbb, 0x6b7178, 0x8c7b5c, 0x17564a] },
+    { style: 'pickup', paints: [0x24282e, 0x34383e, 0x1e2b44] },
+    { style: 'pickup', paints: [0xdcdcd6, 0xe9e9e6, 0xb8bec6] },
+    { style: 'pickup', paints: [0xa8322b, 0x7a1420, 0xd6322a] },
   ],
 }
 // GLTFLoader has no SRI check; keep the asset commit pinned.
