@@ -13025,7 +13025,7 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
       for (const [p, list] of MODELS[a.spec.model || 'man'].sway || []) turn(a.mesh, list, w * Math.sin(a.swayT / p + a.cid * 1.7))
       k.position.y += (w && w * (a.ankle - ankleOf(a.mesh))) - a.drop * (1 - w - v)
       const held = (t - (a.touchAt ?? -Infinity)) / ((MODELS[a.spec.model || 'man'].landHold || 0) * 1000)      // 0 at the touchdown, 1 as the hold ends
-      if (want === 0 && held < 1) k.position.y += (1 - held) * (a.footLow - footLowOf(a.mesh))      // pinned at the touchdown, easing off to nothing by the hold's end
+      if (want === 0 && held < 1) k.position.y += (1 - held) * Math.max(0, a.footLow - footLowOf(a.mesh))      // lifted to its standing height at the touchdown, easing off to nothing by the hold's end
     }
   }
   if (want === 'crouchRun') { const k = a.mesh.children[0], y = ankleOf(a.mesh); turn(a.mesh, MODELS[a.spec.model || 'man'].crouchRun); k.position.y += y - ankleOf(a.mesh) }
