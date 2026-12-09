@@ -887,7 +887,7 @@ const THREE = ENABLE3D.THREE
 // weak: OBJECTS or CHARS that weaken it; weakness: the POWERS effect they apply (else theirs). weakens: as OBJECTS'
 // primary: a GUNS row. guns: as SIDES', for this row. lift: heaviest OBJECTS mass it lifts. hurl: { speed, dmg, reach, seek m }
 // spins: tornado by circling: r0 + rLap m, dps0 + dpsLap a lap to cap laps, speed, pull s, life s, fade s
-// jet: thrust m/s², rise m/s, fuel s, refuel /s, fall m/s, grav ×; aura; grounded:true holds fire
+// jet: thrust m/s², rise m/s, fuel s, refuel /s, fall m/s, grav ×; aura; fx (a JET_FX row: the exhaust while it thrusts); grounded:true holds fire
 //   aloft: stat scales while flying (as POWERS). leap: same, airborne off a jet (BOTS rows too)
 // wallRun: { at: share of run speed }, entered and held sprinting. climb: m/s on walls and ceilings. spring: { full s, k × jump }
 // shove: { mass: its capsule's, so Bullet's contacts knock vehicles; sprint: only sprinting; cap: m/s faster than a vehicle moves away that it closes on it }
@@ -896,6 +896,9 @@ const THREE = ENABLE3D.THREE
 // glide: { fall m/s }: sprint held in the air caps the fall at fall (players). swing.color: its line's colour (default white)
 // room: [width, height] seated (m): a seat it does not fit is refused it
 // mesh: a BODIES row, the served body it wears over its costume. blood: its colour (GORE.color if unset), false: it doesn't bleed
+// clips: its own entries over its model's (MODELS clips), such as a gait of its own
+// walkTurns, moveTurns, runTurns, airTurns: [bone, x, y, z] rad turns over the walk, any moving clip, the run and sprint, or the jump and fall, by its weight
+// echo: { at: m/s, n, gap: m, op }: running past at, n faded copies of its drawn body trail it, gap apart, the first at op
 const VITOSCREEN_SKIN = { shell: 0xe1dec7, rim: 0x536651, screen: 0x78d72b,
   phosphor: 0x94dd43, ink: 0x254e24, gold: 0xe8c24a }
 // SIDES (CHARS `side`): color: picker; guns: false = players carry none (clicks fire atk/far); waves: the waves' side;
@@ -1178,23 +1181,32 @@ const EVENTS = [
   { name: 'HallowLeem', from: [10, 31], to: [11, 2], heroes: ['Xenotype', 'Kaiji'],
     theme: { cls: 'hl', world: { sky: 0x3a1106, sun: [0xffb070, 1.1], hemi: [0xffa070, 1.7] } } },
 ]
-const JETPACK = { thrust:46, fuel:2.4, refuel:1, rise:7.6, fall:11, grav:0.5 }
+const JETPACK = { thrust:46, fuel:2.4, refuel:1, rise:7.6, fall:11, grav:0.5, fx:'pack', poses: { hover: 'jetHover', ascend: 'jetRise', descend: 'jetDrop' } }
+// JET_FX: the exhaust a jet row draws while it thrusts, named by the jet's `fx`. nozzles [across, up, back] and len, wid are in half-bodies (a body's
+// half-height, h + r) from its centre, back being behind where it faces; wid the flame's width at the nozzle, closing to a point len below; coreLen the
+// inner core's share of len; color the flame's tip, core its heart; flicker Hz; alpha its glow; hold s it stays lit past the last drop of the tank; idle the share of len and glow it keeps in the hover pose between thrusts
+const JET_FX = {
+  pack:  { color: 0xff3a08, core: 0xffd070, len: 0.42, wid: 0.07, coreLen: 0.5, flicker: 21, alpha: 0.85, hold: 0.3, idle: 0.65, nozzles: [[-0.2, -0.27, 0.2], [0.2, -0.27, 0.2]] },
+  plume: { color: 0x3fa8ff, core: 0xdff2ff, len: 0.5, wid: 0.1, coreLen: 0.5, flicker: 26, alpha: 0.85, hold: 0.3, idle: 0.65, nozzles: [[0, -0.9, 0]] },
+}
 const ranger = (c, ends = 0xf2f2f2) => ({ head: c, torso: c, arm: c, hand: ends, leg: c, boot: ends })
 const turtle = m => ({ head: 0x4f9a3f, torso: 0xcfae6a, arm: 0x4f9a3f, hand: 0x4f9a3f,
   leg: 0x4f9a3f, boot: 0x4f9a3f, mask: m, shell: 0x365a2f, rim: 0x788348, seam: 0x746039, belt: 0x65432e })
 const TURTLE_SHAPE = { head: [1.18, 1, 1.1], torso: [1.14, 1, 1.28], arm: [1.18, 1, 1.12], leg: [1.08, 1, 1.06] }
 const CHARS = [
   { name:'Artie',  side:'killers', guns:false, atk:'Zap', r:0.268, h:0.307, speed:8.4, jump:8.89, hp: 70, color:0xd8d8e4,
-    jet:JETPACK,
+    jet:{ ...JETPACK, fx:'plume' },
     role:'ARTEMIS unit · hovers', model:'artie',
     skin:{ shell:0xf2f0f7, trim:0xb9a7d8, face:0x14161f, eye:0x8fd6ff } },
-  { name:'Sam',    side:'killers', atk:'Pistol', r:0.38, h:0.51, speed:7.2, jump:8.28, hp: 95, color:0xe8a33d,
+  { name:'Sam',    side:'killers', atk:'Pistol', runTurns: [['body_upper', 0.17, 0, 0]], walkTurns: [['body_upper', 0.05, 0, 0], ['arm_lowerL', -0.25, 0, 0], ['arm_lowerR', -0.08, 0, 0]], r:0.38, h:0.51, speed:7.2, jump:8.28, hp: 95, color:0xe8a33d,
     role:'Agency assassin · 100 heroes from home', primary:'Raygun', costume:'agent', mesh:'sam',
     skin:{ head:0x3b2a55, torso:0xe8a33d, arm:0xe8a33d, hand:0xbbd3e8, leg:0xe8a33d, boot:0xbbd3e8 },
-    gait: 2.85, sprintGait: 4.75, bones: { leg_upper: [1, 1.76, 1], leg_lower: [1, 2.01, 1.25], arm_upper: [1, 1.36, 1], arm_lower: [1, 1.36, 1], head: [0.76, 0.76, 0.76], body_upper: [0.82, 1.04, 1.2], body_lower: [1, 1.15, 1] },
+    bones: { leg_upper: [1, 1.76, 1], leg_lower: [1, 2.01, 1.25], arm_upper: [1, 1.36, 1], arm_lower: [1, 1.36, 1], head: [0.76, 0.76, 0.76], body_upper: [0.82, 1.04, 1.2], body_lower: [1, 1.15, 1] },
     shape:{ torso:[1.02, 1, 0.94], arm:[1, 1, 1], hand:[0.97, 1, 0.97], leg:[1.1, 1, 1.25], boot:[1.08, 1, 1.02] } },
-  { name:'Beck',   side:'killers', atk:'Scatter', r:0.35, h:0.58, lean: 0.3, speed:6.0, jump:7.88, hp:125, color:0x8c86c8,
+  { name:'Beck',   side:'killers', atk:'Scatter', airTurns: [['leg_upper', 0, 0, 0.12]], runTurns: [['body_upper', 0.24, 0, 0]], walkTurns: [['body_upper', 0.08, 0, 0], ['arm_lowerL', -0.15, 0, 0], ['arm_lowerR', -0.08, 0, 0], ['arm_upperR', 0, 0, -0.03]], r:0.35, h:0.58, lean: 0.3, speed:6.0, jump:7.88, hp:125, color:0x8c86c8,
     role:'Dropout waitress · knows every hero\'s weakness', manyGuns:true, primary:'Spoiler', costume:'waitress', mesh:'beck',
+    clips: { walk: ['gait_walk_f', 'gait_walk'], run: ['gait_run_f', 'gait_run', 'run'], sprint: ['gait_sprint_f', 'gait_sprint', 'sprint'],
+      jump: ['gait_jump', 'jump_running'], fall: ['gait_fall', 'falling'] },
     skin:{ head:0x16141e, torso:0x8c86c8, arm:0x8c86c8, hand:0xf2c9ae, leg:0x6f6282, boot:0x1d1b24, white:0xf6f4ec, sheen:0x2f8fa3, lip:0xe0a194, iris:0xa8622a, frame:0x2fb7ad, ink:0x1c1a26 },
     bones:{ leg_upper:[1, 1.28, 1], leg_lower:[1, 1.28, 1], body_lower:[0.52, 0.45, 1], body_upper:[0.56, 0.82, 1], arm_upper:[1, 0.94, 1], arm_lower:[1, 0.9, 1], head:[1.1, 1.1, 1.1] },
     turns:[['body_IK', -0.2, 0, 0], ['leg_upper', 0.2, 0, 0], ['head', 0.123, 0, 0]], stand:[['body_IK', -0.072, 0, 0], ['leg_upper', 0.508, 0, 0], ['leg_lower', -0.66, 0, 0]] },
@@ -1212,7 +1224,7 @@ const CHARS = [
     role:"Spider-Man, but black · strikes, webs, swings", primary:'Web Shooter', costume:'spider',
     skin:{ head:0xc8262a, torso:0x1c1c22, chest:0xc8262a, arm:0x1c1c22, hand:0x1c1c22, leg:0x1c1c22, boot:0xc8262a } },
   { name: 'Yoichi', side: 'heroes', team: 'Rangers', role: 'Red means leader · Bitter Sword', costume: 'ranger', variant: 'horn', atk: 'Bitter Sword', h: 0.53, r: 0.4, speed: 6.0, jump: 7.88,
-    hp: 125, color: 0xe0332c, skin: { ...ranger(0xe0332c, 0xd9a441), leg: 0x9a7fbf },
+    hp: 125, color: 0xe0332c, skin: { ...ranger(0xe0332c, 0xd9a441), leg: 0x9a7fbf, arm: 0xa3231e },
     shape: { head:[1.2, 1, 1.2], torso:[1.26, 1, 1.22], arm:[1.22, 1, 1.22], leg:[1.12, 1, 1.12] } },
   { name: 'Blue', side: 'heroes', team: 'Rangers', role: 'Reach exceeds his grasp · Power Lance', costume: 'ranger', variant: 'crest', atk: 'Lance', h: 0.51, r: 0.38, speed: 7.2, jump: 8.28, hp: 95,
     color: 0x2d6fd4, skin: ranger(0x2d6fd4) },
@@ -1222,22 +1234,22 @@ const CHARS = [
     color: 0xf07ab8, jet: JETPACK, skin: ranger(0xf07ab8) },
   { name: 'Black', side: 'heroes', team: 'Rangers', role: 'Hits like a moving van · Power Hammer', costume: 'ranger', variant: 'heavy', atk: 'Hammer', h: 0.56, r: 0.43, speed: 4.7, jump: 6.98,
     hp: 175, color: 0x3d3d4a, skin: ranger(0x6a6a7a) },
-  { name: 'Flash', side: 'heroes', role: 'Never late, never still · fists, tornadoes', costume: 'speedster', atk: 'Flurry', far: 'Speed Dash', h: 0.50, r: 0.33, jump: 8.89, run: 6, wallRun: { at: 0.8 }, shove: { mass: 4, sprint: true, cap: 12 }, color: 0xdf282e,
-    speed: 38, hp: 55, gib: true, trail: true, skin: { ...ranger(0xdf282e, 0xe6b64e), hand: 0xdf282e },
+  { name: 'Flash', side: 'heroes', role: 'Never late, never still · fists, tornadoes', costume: 'speedster', atk: 'Flurry', far: 'Speed Dash', walkTurns: [['head', 0.2, 0, 0]], sprintBolts: { out: 1.15 }, h: 0.50, r: 0.33, jump: 8.89, run: 6, wallRun: { at: 0.8 }, shove: { mass: 4, sprint: true, cap: 12 }, color: 0xdf282e,
+    speed: 38, hp: 55, gib: true, trail: true, echo: { at: 8, n: 1, gap: 1.4, op: 0.45 }, skin: { ...ranger(0xdf282e, 0xe6b64e), hand: 0xdf282e, arm: 0xae1d23 },
     spins: { r0: 1.8, rLap: 0.35, dps0: 6, dpsLap: 2.5, cap: 20, speed: 6, pull: 0.35, life: 22, fade: 7 } },
-  { name: 'Ryu', side: 'heroes', role: 'Travels the world to punch it · Hadoken', atk: 'Shoryuken', h: 0.54, r: 0.40, jump: 8.28, color: 0xf2f2f2, speed: 6.4, hp: 150, far: 'Hadoken',
-    costume: 'fighter', shape: { head: [1.05, 1, 1], torso: [1.26, 1, 1.2], arm: [1.4, 1, 1.3], leg: [1.12, 1, 1.15] },
-    skin: { head: 0xd49c78, torso: 0xf2efe5, arm: 0xd49c78, hand: 0xd8483c, leg: 0xf2efe5, boot: 0xd49c78 } },
+  { name: 'Ryu', side: 'heroes', role: 'Travels the world to punch it · Hadoken', atk: 'Shoryuken', h: 0.54, r: 0.40, jump: 8.28, color: 0xf2f2f2, speed: 6.4, hp: 150, far: 'Hadoken', walkTurns: [['head', 0.2, 0, 0]],
+    costume: 'fighter', shape: { head: [1.05, 1, 1], torso: [1.26, 1, 1.2], arm: [1, 1, 1], leg: [1.32, 1, 1.3] },
+    skin: { head: 0xd49c78, torso: 0xf2efe5, arm: 0xd49c78, hand: 0xd8483c, leg: 0xf2efe5, boot: 0xd49c78, panel: 0x9d9a8d } },
   { name: 'Leonardo', side: 'heroes', team: 'Turtles', role: 'Leads, broods, slices · katanas, jetpack', atk: 'Katana', h: 0.50, r: 0.36, jump: 8.89, color: 0x2f6fd0, speed: 10, hp: 110, jet: JETPACK,
-    bones: null, gait: 2, sprintGait: 3.4, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: TURTLE_SHAPE, skin: turtle(0x2f6fd0) },
-  { name: 'Raphael', side: 'heroes', team: 'Turtles', role: 'Anger management dropout · sais, jetpack', atk: 'Sai', h: 0.49, r: 0.37, jump: 8.89, color: 0xc8352b, speed: 12, hp: 95, jet: JETPACK,
-    bones: null, gait: 2, sprintGait: 3.4, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: { ...TURTLE_SHAPE, torso: [1.25, 1, 1.30], arm: [1.30, 1, 1.2] },
+    bones: null, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: TURTLE_SHAPE, skin: turtle(0x2f6fd0) },
+  { name: 'Raphael', side: 'heroes', team: 'Turtles', role: 'Anger management dropout · sais, jetpack', atk: 'Sai', moveTurns: [['arm_upper', 0.4, 0, 0], ['arm_lower', 0.5, 0, 0]], walkAt: 0.25, walkTurns: [['arm_upper', 0, 0, 0.45]], runTurns: [['body_upper', 0.22, 0, 0], ['head', -0.15, 0, 0], ['arm_upper', 0, 0, -0.25]], h: 0.49, r: 0.37, jump: 8.89, color: 0xc8352b, speed: 12, hp: 95, jet: JETPACK,
+    bones: null, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: { ...TURTLE_SHAPE, torso: [1.25, 1, 1.30], arm: [1.30, 1, 1.2] },
     skin: turtle(0xc8352b) },
   { name: 'Michelangelo', side: 'heroes', team: 'Turtles', role: 'Cowabunga, then carnage · nunchaku, jetpack', atk: 'Nunchaku', h: 0.48, r: 0.35, jump: 8.89, color: 0xe08b2a, speed: 11.5, hp: 90,
-    jet: JETPACK, bones: null, gait: 2, sprintGait: 3.4, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: { ...TURTLE_SHAPE, torso: [1.02, 1, 1.16], head: [1.23, 1, 1.12] },
+    jet: JETPACK, bones: null, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: { ...TURTLE_SHAPE, torso: [1.02, 1, 1.16], head: [1.23, 1, 1.12] },
     skin: turtle(0xe08b2a) },
   { name: 'Donatello', side: 'heroes', team: 'Turtles', role: 'Does machines, does damage · bo staff, jetpack', atk: 'Bo Staff', h: 0.51, r: 0.36, jump: 8.89, color: 0x7a4bbd, speed: 9, hp: 120, jet: JETPACK,
-    bones: null, gait: 2, sprintGait: 3.4, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: { ...TURTLE_SHAPE, torso: [1.07, 1, 1.24], head: [1.06, 1, 1.06] },
+    bones: null, room: [0.8, 1.12], lean: -0.15, costume: 'turtle', shape: { ...TURTLE_SHAPE, torso: [1.07, 1, 1.24], head: [1.06, 1, 1.06] },
     skin: turtle(0x7a4bbd) },
   { name: 'Green Lantern', side: 'heroes', role: 'Armed with imagination · constructs, flight', costume: 'lantern', atk: ['Pie Construct', 'Mallet Construct'], far: 'Ring Blaster',
     h: 0.53, r: 0.39, jump: 8.28, color: 0x3dff6a, speed: 7.5, hp: 170,
@@ -1295,7 +1307,8 @@ for (const { id, of, ...look } of OUTFITS) {
   const base = CHARS.find(C => C.name === of)
   CHARS.push({ ...base, ...look, skin: { ...base.skin, ...look.skin }, outfit: id })
 }
-// rate: s/shot, spread: rad, range: m. Gun 0 never runs dry. look: line|beam|slash|blast; held: glow, heldScale, tether
+// rate: s/shot, spread: rad, range: m. Gun 0 never runs dry. look: line|beam|slash|blast; held: glow, heldScale, tether; long: true|false (carried as a long gun or not;
+// without it, long when its model is as long as HELD_LONG)
 // kind: ray|pierce|chain|radius. dive: speed m/s, pull m/s²; dmg, knock × clamp(impact/ref, 1, cap), range × its root
 // kind dash: held, runs along the aim at speed m/s through people and objects; each it passes takes dmg and knock once a hold
 //   launch: { speed, lift m/s, spin rad/s, mass, credit s (3 if unset) }: each object leaves across the dash, away from his line, at speed, up at lift, rolling at spin; heavier than mass, slower
@@ -1962,7 +1975,6 @@ const MODELS = {
       ['body_upper', 0, 0.21, -0.16], ['arm_upperL', 0, 0, 0.04], ['arm_upperR', 0, 0, 0.17], ['arm_lower', 0.25, 0, 0]],
     sway: [[640, [['body_upper', 0.015, 0, 0]]], [1100, [['body_lower', 0, 0, 0.02], ['leg_upperL', 0, 0, -0.012], ['leg_upperR', 0, 0, 0.012]]]],
     bones: { leg_upper: [1, 2.09, 1], leg_lower: [1, 2.09, 1.25], arm_upper: [1, 1.46, 1], arm_lower: [1, 1.46, 1], head: [0.69, 0.69, 0.69], body_upper: [0.71, 1.09, 1], body_lower: [1, 1.15, 1] },
-    hold: 0.5,
     // seated: the thigh raised and the knee bent more than the clip's straight legs, [rad, rad]; a row's own sitLegs replaces it
     sitLegs: [0.7, 1.5],
     // the held and attack poses: per pose, an arm's and a leg's [upper, lower] bone turns [x, z, y] (z and y away from its
@@ -1981,24 +1993,40 @@ const MODELS = {
       descend: { lL: [[4.46, 0.04], [0.5]], lR: [[4.66, 0.04], [0.15]], a: [[4.56, -0.32], [-0.3]] },
       ascend: { lL: [[4.76, 0.04], [0.6]], lR: [[4.81, 0.04], [0.15]], aR: [[1.52, 0.08], [0]], aL: [[4.61, -0.15], [-0.35]] },
       fly: { l: [[4.71, 0.03], [0.05]], aR: [[1.57, 0.08], [0]], aL: [[4.71, 0.1], [0]] },
+      jetHover: { l: [[4.0, 0.12], [1.5]], a: [[4.7, 0.45], [-1.0]] },      // the hover's two ends: the sway runs the sides half a swing apart, so these are
+      jetHoverB: { l: [[4.65, 0.08], [0.45]], a: [[5.2, 0.25], [-0.35]] },      // two different poses, not mirrors (mirrored, the legs moved together)
+      jetRise: { lL: [[4.35, 0.08], [1.0]], lR: [[4.55, 0.08], [0.6]], a: [[5.05, 0.3], [-0.5]] },
+      jetDrop: { lL: [[4.15, 0.12], [1.4]], lR: [[4.3, 0.12], [1.2]], a: [[4.85, 0.35], [-0.5]] },
     },
-    bodyPoses: { slam: 1.2, hover: 0.15, descend: 0.1, ascend: 0.05, fly: 0, ceiling: 0 },
+    bodyPoses: { slam: 1.2, hover: 0.15, descend: 0.1, ascend: 0.05, fly: 0, ceiling: 0, jetHover: 0.1, jetHoverB: 0.32, jetRise: 0.08, jetDrop: 0.05 },
+    poseSway: { jetHover: ['jetHoverB', 190, 1], jetRise: ['jetHoverB', 190, 0.5] },      // a held pose's swing: [toward, ms per radian, share]
     neckPoses: { head: -1.2, body_upper: 0.5 },
     liftGrip: 0.036,   // statures
     paint: 'bone',
-    gait: 3,           // walk ground speed at rate 1, statures/s
-    gaitTop: 2.8125,   // max walk rate
-    sprintGait: 5,
-    sprintTop: 1.875,
-    // [clip rate, at pace statures/s]; rate scales as pace^0.25
-    pace: { walk: [1.15, 2.43], sprint: [0.792, 4.04] },
-    // the walk: the share of its clip's trunk swing kept (body_lower, body_upper), and turns over it by its weight
-    calm: 0.3, upright: [['body_lower', -0.13, 0, 0]],
-    plant: { walk: 0.4, sprint: 0.5, at: 0.27 }, // quickens through foot plants (at: phase)
+    // moving, a row walks under walkAt (its own, else this) of its run speed and sprints past halfway from run to sprint; each clip plays at the rate
+    // its planted feet keep pace with the ground
+    walkAt: 0.4,
+    paceTop: 3.5,      // the fastest a moving clip plays
+    jumpFade: 0.08,    // the blend into a jump, s
+    landFade: 0.08,    // the blend from the air into moving, s
+    fallFade: 0.3,     // the blend from a jump into its fall, s
+    carry: { pitch: 20, wrist: 45 },   // a carried gun aims this many degrees below level, turned from the forearm by at most wrist degrees
+    landHold: 0.25,    // after touching down, s: no foot joint drawn below its standing height
+    moves: 'gait.f3ea15a8.glb',      // clips from ASSET_DIR added to the rig's own
+    // standing, the idle's trunk and head keep this share of their swing about the clip's own mean pose
+    idleCalm: { keep: 0.3, bones: ['body_IK', 'body_lower', 'body_upper', 'head'] },
     gripReach: 0.85,   // radii, without a 'hand' tag
     slots: ['head', 'torso', 'arm', 'hand', 'leg', 'boot'],
-    clips: { idle:'idle', walk:'run', sprint:'sprint',
-             jump:'jump_running', hover:'jump_idle', fall:'falling', crouch:'jump_idle' },
+    // a row holding a melee weapon or a long gun runs with that arm low and wide, the blade clear of the head
+    blade: { run: ['gait_run_blade', 'gait_run', 'run'], sprint: ['gait_sprint_blade', 'gait_sprint', 'sprint'] },
+    // a long gun, not a blade, carried low and steady at the hip
+    long: { run: ['gait_run_long', 'gait_run_blade', 'gait_run', 'run'], sprint: ['gait_sprint_long', 'gait_sprint_blade', 'gait_sprint', 'sprint'],
+      walk: ['gait_walk_long', 'gait_walk'], jump: ['gait_jump_long', 'gait_jump', 'jump_running'], fall: ['gait_fall_long', 'gait_fall', 'falling'] },
+    // a row whose attack draws nothing runs with both arms alike
+    bare: { run: ['gait_run_bare', 'gait_run', 'run'], sprint: ['gait_sprint_bare', 'gait_sprint', 'sprint'] },
+    // a clip's name, or names in order of preference: the first the rig holds
+    clips: { idle:'idle', walk:'gait_walk', run:['gait_run', 'run'], sprint:['gait_sprint', 'sprint'],
+             jump:['gait_jump', 'jump_running'], hover:['gait_hover', 'jump_idle'], fall:['gait_fall', 'falling'], crouch:'jump_idle' },
   },
   artie: {
     kind: 'built',
@@ -2247,8 +2275,8 @@ const COSTUMES = {
   waitress: { loft: BECK_BODY },
   bikini: { loft: BECK_BIKINI },
   magical: { loft: BECK_MAGICAL },
-  ranger: { part: uniformPart, legs: 1.2 },
-  speedster: { part: speedsterPart, loft: UNIFORM_BODY, legs: 1.2, plain: true, neck: 'head', shoulder: true },
+  ranger: { part: uniformPart, legs: 1.2, marks: [{ shape: 'diamond', q: -0.06, w: 0.07, h: 0.075, fill: 0xe8fbff }] },
+  speedster: { part: speedsterPart, loft: UNIFORM_BODY, legs: 1.2, crotch: 0.03, glute: 0.05, seam: { fill: 0x560b10, w: 0.16 }, marks: [{ shape: 'oval', q: 0.22, w: 0.208, h: 0.186, fill: 0x6e0f16 }, { shape: 'oval', q: 0.22, w: 0.2, h: 0.178, fill: 0xe6b64e }, { shape: 'oval', q: 0.22, w: 0.17, h: 0.15, fill: 0xf8f6ee }, { shape: 'bolt', q: 0.22, w: 0.2, h: 0.142, fill: 0x7a1018 }, { shape: 'bolt', q: 0.22, w: 0.19, h: 0.135, fill: 0xffb21a }], plain: true, neck: 'head', shoulder: true },
   fighter: { part: fighterPart, loft: UNIFORM_BODY, bare: true, neck: 'head', collar: .5, glove: false },
   turtle: { part: turtlePart, bare: true, band: 'mask' },
   // form: tags only the beast shows, tags only the man shows; the man's body map slots (skin) and part paint by tag (a skin slot
@@ -2541,7 +2569,7 @@ const PROP_MODELS = {
     for (const y of [-0.065, -0.01, 0.045]) k.box('accent', [0.090, 0.018, 0.099], [0, y, 0], 'binding')
   },
   Sai(k) {
-    k.grip()
+    k.tube('wood', [[0, 0.01, 0], [0, 0.10, 0]], 0.034, 'grip')
     k.tube('steel', [[0, 0.09, 0], [0, 0.32, 0], [0, 0.53, 0]], [0.025, 0.020, 0], 'blade')
     for (const s of [-1, 1]) k.tube('steel', [[0, 0.09, 0], [s * 0.11, 0.05, 0],
       [s * 0.13, 0.24, 0], [s * 0.10, 0.34, 0]], [0.020, 0.020, 0.013, 0.004], 'prong')
@@ -2579,7 +2607,7 @@ const PROP_MODELS = {
       m: 'accent', p: [0, y, 0], tag: 'binding' })
   },
   'Bitter Sword'(k) {
-    k.grip()
+    k.box('dark', [0.045, 0.2, 0.05], [0, 0, 0], 'grip')
     k.box('gold', [0.34, 0.065, 0.11], [0, 0.11, 0], 'guard')
     k.plate('steel', [[-0.065, 0], [0.065, 0], [0.065, 0.60], [0, 0.86], [-0.065, 0.60]], [0, 0.14, 0], 'blade')
     k.box('accent', [0.024, 0.60, 0.055], [0, 0.45, 0], 'inlay')
@@ -7065,29 +7093,46 @@ const standOf = C => { const M = MODELS[C.model || 'man'], S = C.stand !== undef
 const modelFor = (id, cid) => { const C = GAME.participant(id, cid), M = MODELS[C.model || 'man'], B = bonesOf(C); return B && M.proto ? rigFor(M, B) : M }
 
 // wire anim (fixed): 0 idle, 1 moving, 2 rising, 3 falling, 4 climbing, 5 flying, 6 diving; profiles pick local clips
+// a held weapon this long (m, as drawn) or longer is carried, not swung: along the facing, its arm low and steady
+const HELD_LONG = 0.6
+// a held weapon's own length: its model's extent at its own heldScale, never the bearer's size, so a tall row's pistol stays a pistol; a weapon row's
+// `long: true|false` sets its class outright
+const heldReach = G => new THREE.Box3().setFromObject(propModel('gun', GUNS.indexOf(G))).getSize(new THREE.Vector3()).length() * (G.heldScale || 1)
+const heldLong = G => G.long ?? heldReach(G) >= HELD_LONG
 function animProfile(spec) {
   const M = MODELS[spec.model || 'man']
   if (M.kind === 'built') return null
-  const K = M.clips, H = 2 * (spec.h + spec.r), run = spec.run ?? spec.speed * RUN, at = (clip, o) => ({ clip, rate: 1, ...o })
-  const move = (v, gait, [rate, pace], top) => { rate *= (v / H / pace) ** 0.25; const k = v / (rate * gait * H)
-    return k < 1 ? { rate, stride: k } : { rate: Math.min(v / (gait * H), top) } }
+  const G = GUNS.find(g => g.name === [spec.atk].flat()[0]), drawn = G && G.held !== false
+  const low = drawn && (G.melee || M.anims?.some(c => c.name === clipOf(M, M.blade?.run)) && heldLong(G))
+  const K = { ...M.clips, ...low && M.blade, ...low && !G.melee && M.long, ...G && !drawn && M.bare, ...spec.clips }
+  const run = spec.run ?? spec.speed * RUN, at = (clip, o) => ({ clip: clipOf(M, clip), rate: 1, ...o })
   const P = [
     at(K.idle),
-    { clip: K.walk, ...move(run, spec.gait || M.gait, M.pace.walk, M.gaitTop), calm: M.calm },
-    spec.jet ? at(K.hover, { hold: M.hold }) : at(K.jump, { once: true }),
+    at(K.run, { paced: true, v: run }),
+    spec.jet ? at(K.hover, { hold: M.hold }) : at(K.jump, { once: true, fade: M.jumpFade }),
     at(K.fall),
     at(K.idle),
     spec.jet ? at(K.hover, { hold: M.hold }) : at(K.fall),
     at(K.fall),
   ]
-  if (K.sprint) P.sprint = { clip: K.sprint, ...move(spec.speed, spec.sprintGait || M.sprintGait, M.pace.sprint, M.sprintTop), at: (run + spec.speed) / 2 }
+  if (K.sprint) P.sprint = at(K.sprint, { paced: true, v: spec.speed, at: (run + spec.speed) / 2 })
+  if (K.walk && M.anims?.some(c => c.name === clipOf(M, K.walk))) P.walk = at(K.walk, { paced: true, v: run * (spec.walkAt ?? M.walkAt), at: run * (spec.walkAt ?? M.walkAt) })
   if (spec.wallRun) P[4] = P.sprint || P[1]
   P.ceiling = at(K.idle, { hold: 0 })
-  if (K.crouch) P.crouch = at(K.crouch, { hold: 0.3 }), P.crouchRun = { ...P[1], rate: P[1].rate * 0.63 }
+  if (K.crouch) P.crouch = at(K.crouch, { hold: 0.3 }), P.crouchRun = P[1]
   return P
 }
-const PROFILES = CHARS.map(animProfile)
-const BOT_PROFILES = BOTS.map(B => animProfile({ ...B, speed: B.speed ?? CHARS[B.cid].speed }))
+const clipOf = (M, c) => [c].flat().find(n => M.anims?.some(a => a.name === n)) ?? [c].flat()[0]
+const movesOf = P => [P[1], P.walk, P.sprint].filter(Boolean)
+// the clips set on the road by their own lowest point: the moving ones, and the jump and fall unless held
+const dropsOf = P => [...new Map([P[2], P[3], ...movesOf(P)].filter(p => p && p.hold === undefined).map(p => [p.clip, p])).values()]
+// the rows' profiles, made again once a model's clips are in
+const PROFILES = [], BOT_PROFILES = []
+function profilesNow() {
+  PROFILES.splice(0, Infinity, ...CHARS.map(animProfile))
+  BOT_PROFILES.splice(0, Infinity, ...BOTS.map(B => animProfile({ ...B, speed: B.speed ?? CHARS[B.cid].speed })))
+}
+profilesNow()
 const profOf = (id, cid) => GAME.looks.bot(id) ? BOT_PROFILES[id - BOT_ID0] : PROFILES[cid]
 
 // jl: jump latch (wire column 17 for remote players)
@@ -7256,13 +7301,20 @@ function fitToCapsule(inst, target, height, footY, yaw) {
   inst.rotation.y += yaw
 }
 
-const builtBounds = new Map(), walkLows = new Map(), lowKey = (key, p) => key + ' ' + p.clip + ' ' + (p.stride ?? 1)
-// a clip's lowest point over 30 poses, resumed from L.i while more() holds
+const builtBounds = new Map(), walkLows = new Map(), walkPaces = new Map(), lowKey = (key, p) => key + ' ' + p.clip
+// a clip's lowest point over 30 poses, resumed from L.i while more() holds, and its pace: the speed its feet (the shin bones' ends)
+// travel while planted, within a twentieth of their lift of their lowest
 function measureLows(L, more = () => true) {
-  L.m.play()
-  for (; L.i < 30 && more(); L.i++) { L.m.time = L.i / 30 * L.m.getClip().duration; L.mixer.update(0); L.low = Math.min(L.low, extremeY(L.inst)) }
+  L.m.play(); L.inst.userData.moving = 1
+  for (; L.i < 30 && more(); L.i++) {
+    L.m.time = L.i / 30 * L.m.getClip().duration; L.mixer.update(0); L.low = Math.min(L.low, extremeY(L.inst))
+    ;(L.feet ||= []).push(L.inst.getObjectsByProperty('isBone', true).filter(b => b.name.startsWith('leg_lower')).map(b => b.localToWorld(new THREE.Vector3(0, b.position.length(), 0))))
+  }
   if (L.i < 30) return false
   L.m.stop(); walkLows.set(L.k, L.low)
+  const steps = (L.feet[0] || []).flatMap((_, f) => { const y = L.feet.map(p => p[f].y), lo = Math.min(...y), up = lo + (Math.max(...y) - lo) / 20
+    return L.feet.flatMap((p, i) => { const q = L.feet[(i + 1) % 30][f]; return p[f].y <= up && q.y <= up ? [Math.hypot(q.x - p[f].x, q.z - p[f].z)] : [] }) })
+  walkPaces.set(L.k, steps.length ? steps.reduce((s, d) => s + d, 0) / steps.length * 30 / L.m.getClip().duration : 0)
   return true
 }
 function boundsFor(...a) { return drain(boundsForSteps(...a)) }
@@ -7626,6 +7678,7 @@ function fighterPart(K, part, side) {
   if (part === 'head') {
     orb('head', [1, 1.08, 0.96], [0, -0.01, 0], 'face')
     orb('ink', [1.05, 0.67, 1.03], [0, 0.32, 0.04], 'hair')
+    orb('ink', [1.02, 0.98, 0.88], [0, -0.07, 0.10], 'hairBack')
     for (let i = -2; i <= 2; i++) add({ g: ['tube', [[i * 0.16, 0.42, -0.06],
       [i * 0.21, 0.64 - Math.abs(i) * 0.035, -0.13], [i * 0.24 - 0.08, 0.68, -0.28]], [0.14, 0.12, 0], 8, 6], m: 'ink', tag: 'hair' })
     add({ g: ['lathe', [[0.49, 0.21], [0.535, 0.21], [0.54, 0.34], [0.49, 0.34]], 20],
@@ -7656,28 +7709,32 @@ function fighterPart(K, part, side) {
     const opening = rows.filter(([, y]) => y >= -0.1).map(([r, y]) => [y, edge(r, y)])
     add({ g: ['surface', opening.map(([y, w]) => [-w, 0, w].map(x => front(x, y)))], m: 'head', tag: 'chest' })
     for (const s of [-1, 1]) tube('torso', opening.map(([y, w]) => front(s * w, y)), 0.035, 'lapel')
-    tube('torso', [front(0.03, -0.07), front(-0.16, -0.25), front(-0.29, -0.39)], 0.035, 'overlap')
+    tube('torso', [front(0.03, -0.07), front(-0.06, -0.12)], 0.035, 'overlap')
+    if (K.materials.panel) for (const s of [-1, 1]) tube('panel', rows.filter(([, y]) => y >= -0.08 && y <= 0.4).map(([r, y]) => [s * 0.84 * r * 1.06, y, -Math.sqrt(1 - 0.84 ** 2) * r * 1.2 - 0.012]), 0.032, 'panelSeam')      // the gi's front panel edge carried round to each side of the chest, so the front still reads beside an arm lying across it
   }
   if (part === 'pelvis') {
     add({ g: BELT,
       m: 'ink', s: [1, 1, 1.16], tag: 'belt' })
-    add({ g: ['box', 0.20, 0.17, 0.12, 0.04], m: 'ink', p: [0, 0.04, -0.62], tag: 'beltKnot' })
-    for (const s of [-1, 1]) ribbon(K, 'ink', [[s * 0.045, 0.015, -0.66, 0.055], [s * 0.10, -0.21, -0.68, 0.055],
-      [s * 0.17, -0.49 + s * 0.04, -0.70, 0.045]], 'beltTail')
+    add({ g: ['box', 0.30, 0.24, 0.20, 0.05], m: 'ink', p: [0, 0.04, -0.64], tag: 'beltKnot' })
+    for (const s of [-1, 1]) tube('ink', [[s * 0.07, 0.0, -0.68], [s * 0.12, -0.28, -0.72], [s * 0.19, -0.58 + s * 0.04, -0.74]], 0.055, 'beltTail')      // round, so the ends hang visibly below an arm from the side too
   }
   if (part === 'arm') {
     add({ g: ['loft', [[0.66, 0.44], [0.43, 0.71], [0.23, 0.68]].map(([y, r], row) =>
       ring(16, (c, s, i) => [c * r, y + (row === 2 ? (i % 2) * 0.11 : 0), s * r])), false], m: 'torso', tag: 'tornSleeve' })
   }
   if (part === 'hand') {
-    add({ g: ['lathe', [[0.43, -0.27], [0.46, -0.26], [0.46, -0.06], [0.41, -0.06]], 14], m: 'hand', tag: 'wristWrap' })
+    add({ g: ['lathe', [[0.50, -0.40], [0.53, -0.39], [0.53, -0.20], [0.48, -0.20]], 14], m: 'hand', tag: 'wristWrap' })
     orb('hand', [0.34, 0.38, 0.42], [side * 0.43, -0.30, -0.11], 'thumb')
+    orb('hand', [0.98, 0.62, 0.98], [0, -0.42, -0.04], 'fist')
+    for (let i = 0; i < 4; i++) orb('hand', [0.30, 0.30, 0.34], [(i - 1.5) * 0.23, -0.56, -0.42], 'knuckle')
   }
   if (part === 'boot') {
     orb('boot', [0.70, 0.42, 0.78], [0, -0.29, 0], 'ankle')
-    orb('boot', [1.12, 0.34, 1.50], [0, -0.47, -0.25], 'foot')
-    for (let i = 0; i < 5; i++) orb('boot', [0.26 - i * 0.023, 0.22 - i * 0.012, 0.35 - i * 0.025],
-      [side * (i * 0.19 - 0.38), -0.51, -0.87 + i * 0.035], 'toe')
+    // the sole in rings [y, half-width, front z, back z], a narrow heel opening to the ball and tapering to the toes; the toes lie along its front edge
+    add({ g: ['loft', [[-0.18, 0.27, -0.40, 0.34], [-0.30, 0.33, -0.60, 0.48], [-0.42, 0.38, -0.85, 0.48], [-0.50, 0.50, -0.97, 0.42], [-0.56, 0.54, -1.03, 0.36], [-0.60, 0.50, -0.99, 0.31]]
+      .map(([y, w, front, back]) => ring(16, (c, s) => [c * w, y, (front + back) / 2 + s * (back - front) / 2]))], m: 'boot', tag: 'sole' })
+    const toes = [[0.30, 0.22, 0.50, -0.285, -0.535, -0.91], [0.22, 0.16, 0.30, -0.10, -0.565, -0.95], [0.19, 0.14, 0.26, 0.08, -0.565, -0.93], [0.16, 0.12, 0.22, 0.24, -0.565, -0.91], [0.13, 0.10, 0.18, 0.37, -0.565, -0.89]]
+    for (const [w, h, d, x, y, z] of toes) orb('boot', [w, h, d], [side * x, y, z], 'toe')       // the big toe tallest and longest, a step down to the four small ones, all inside the old toes' footprint
   }
 }
 
@@ -7691,11 +7748,11 @@ function turtlePart(K, part, side) {
     add({ g: ['lathe', [[0.50, -0.025], [0.565, -0.025], [0.56, 0.22], [0.49, 0.22]], 24],
       m: 'mask', s: [1.02, 1, 1], tag: 'eyeMask' })
     for (const s of [-1, 1]) {
-      add({ g: ['outline', [[s * 0.075, 0.10], [s * 0.37, 0.17], [s * 0.32, 0.015], [s * 0.11, 0.005]], 0.025],
-        m: 'ivory', p: [0, 0, -0.555], tag: 'eye' })
-      orb('ink', [0.05, 0.09, 0.035], [s * 0.22, 0.075, -0.579], 'pupil')
-      ribbon(K, 'mask', [[s * 0.04, 0.1, 0.52], [s * 0.14, 0.02, 0.76], [s * 0.30, 0.08, 0.97],
-        [s * 0.43, -0.13, 1.10]].map(p => [...p, 0.065]), 'maskTail')
+      add({ g: ['outline', [[s * -0.10, 0.10], [s * 0.06, 0.17], [s * 0.04, 0.015], [s * -0.08, 0.005]], 0.025],
+        m: 'ivory', p: [s * 0.14, 0, -0.545], r: [0, -s * 0.3, 0], tag: 'eye' })
+      orb('ink', [0.05, 0.09, 0.035], [s * 0.14, 0.075, -0.553], 'pupil')
+      ribbon(K, 'mask', [[s * 0.04, 0.1, 0.52], [s * 0.09, 0.03, 0.74], [s * 0.12, -0.11, 0.90],
+        [s * 0.13, -0.30, 1.00]].map(p => [...p, 0.075]), 'maskTail')
       orb('ink', [0.033, 0.025, 0.018], [s * 0.13, -0.16, -0.601], 'nostril')
     }
     orb('mask', [0.23, 0.21, 0.18], [0, 0.10, 0.54], 'maskKnot')
@@ -7853,8 +7910,14 @@ function* uniformSteps(K, part, side, kind, variant) {
             [x, 0.02 + (0.55 + d) * Math.sin(a), -(0.56 + d) * Math.cos(a)])
         })], m: 'gold', tag: 'crest' })
       }
-      if (variant === 'crest') add({ g: ['outline', [[-0.16, 0], [0, 0.56], [0.16, 0]], 0.65],
-        m: 'metal', p: [0, 0.5, 0], tag: 'crest' })
+      if (variant === 'crest') {
+        const edge = [[-0.12, 0.52], [0.10, 0.80], [0.34, 1.04], [0.40, 1.0], [0.52, 0.40]]
+        const top = z => { const i = Math.max(1, edge.findIndex(p => p[0] >= z)); return edge[i - 1][1] + (edge[i][1] - edge[i - 1][1]) * (z - edge[i - 1][0]) / (edge[i][0] - edge[i - 1][0]) }
+        add({ g: ['loft', Array.from({ length: 13 }, (_, i) => {
+          const z = -0.12 + i * 0.64 / 12, base = 0.02 + 0.55 * Math.sqrt(1 - (z / 0.56) ** 2) - 0.06, w = 0.15 * Math.min(1, (top(z) - base) / 0.45)
+          return [[-w, base, z], [w, base, z], [0, top(z), z]]
+        })], m: 'metal', tag: 'crest' })
+      }
       if (variant === 'ears') add({ mirror: true, g: ['outline', [[-0.17, 0], [0, 0.36], [0.17, 0]], 0.27],
         m: 'head', p: [0.38, 0.5, 0], tag: 'ear' })
       if (variant === 'wings') add({ mirror: true, g: ['outline', [[0, 0], [0.43, 0.31], [0.30, -0.28]], 0.16],
@@ -7875,10 +7938,9 @@ function* uniformSteps(K, part, side, kind, variant) {
         m: 'metal', tag: 'lapel' })
     } else if (!plain) {
       const trim = variant === 'horn' || !variant ? 'gold' : 'metal'
-      add({ mirror: true, g: ['tube', [[0.45, 0.30, -0.40], [0.29, 0.16, -0.58], [0, -0.02, -0.64]], 0.055], m: trim, tag: 'gorget' })
-      add({ g: ['box', 0.17, 0.17, 0.08, 0.02], m: 'light', p: [0, -0.02, -0.68], r: [0, 0, Math.PI / 4] })
+      add({ mirror: true, g: ['tube', [[0.36, 0.25], [0.29, 0.16], [0, -0.02]].map(([x, y]) => torsoFront(x, y, 0.03)), 0.045], m: trim, tag: 'gorget' })
       if (variant === 'crest') add({ mirror: true, g: ['lathe', [[0, -0.4], [0.19, -0.4], [0.22, 0.2], [0.1, 0.45], [0, 0.45]]],
-        m: 'metal', p: [0.4, 0.05, 0.66], tag: 'tank' })
+        m: 'metal', p: [0.28, 0.05, 0.54], tag: 'tank' })
       if (variant === 'ears') add({ mirror: true, g: ['tube', [[0.30, 0.06, -0.49], [0.40, -0.08, -0.32], [0.30, -0.23, -0.38]], 0.046], m: 'ink', tag: 'stripe' })
       if (variant === 'wings') add({ mirror: true, g: ['outline', [[0, 0.3], [0.6, 0.8], [0.35, -0.35]], 0.13],
         m: 'torso', p: [0.44, 0.3, 0.42], tag: 'fin' })
@@ -7894,7 +7956,7 @@ function* uniformSteps(K, part, side, kind, variant) {
   }
   if (part === 'arm' && bot) {
     const width = variant === 'heavy' ? 1.9 : variant === 'horn' ? 1.65 : 1.4
-    if (!plain) orb(variant === 'horn' ? 'gold' : 'torso', [width, 0.62, 1.5], [0, 0.40, 0], 'pauldron')
+    if (!plain) add({ g: ['lathe', [[0.74, 0.22], [0.80, 0.30], [0.825, 0.40], [0.76, 0.50], [0.60, 0.60], [0.35, 0.68], [0, 0.71]], 24], m: variant === 'horn' ? 'gold' : 'torso', s: [width / 1.65, 1, width / 1.65 * 0.91], tag: 'pauldron' })       // a cap with its own lower rim, standing on the sleeve: its edge is the rim, not where a sphere sinks into the sleeve
     if (variant === 'ears') plate('metal', [[-0.4, 0], [side * 0.85, 0.55], [0.4, 0]], [0, 0.55, 0], 0.4, 'spike')
   }
   if (part === 'hand') {
@@ -7906,8 +7968,10 @@ function* uniformSteps(K, part, side, kind, variant) {
       m: 'leg', tag: 'tasset' })
   }
   if (part === 'boot') {
-    if (bot) add({ g: ['loft', [...BOOT_RINGS, [-0.53, 0.55, -1.09, 0.53], [-0.585, 0.53, -1.08, 0.52], [-0.605, 0.46, -1.02, 0.46], [-0.605, 0.04, -0.33, -0.25]]
+    if (bot) add({ g: ['loft', [...BOOT_RINGS, [-0.53, 0.55, -1.09, 0.53], [-0.585, 0.53, -1.08, 0.52], [-0.595, 0.46, -1.02, 0.46], [-0.595, 0.04, -0.33, -0.25]]
       .map(([y, w, front, back]) => ring(meshDetail ? 12 : 16, (c, s) => [c * w * (y < -0.25 && s > 0 ? 1 - 0.3 * s : 1), y, (front + back) / 2 + s * (back - front) / 2]))], m: 'boot', tag: 'boot' })   // narrower at the heel
+    if (bot) add({ g: ['loft', [[-0.55, 0.555, -1.10, 0.535], [-0.585, 0.545, -1.09, 0.53], [-0.605, 0.47, -1.03, 0.47]]
+      .map(([y, w, front, back]) => ring(meshDetail ? 12 : 16, (c, s) => [c * w * (s > 0 ? 1 - 0.3 * s : 1), y, (front + back) / 2 + s * (back - front) / 2]))], m: 'ink', tag: 'sole' })      // the sole's dark edge, so the foot reads flat on the ground
     else for (const [m, tag, rows] of [
       ['boot', 'shoe', [[-0.22, 0.20, -0.50, 0.17], [-0.27, 0.40, -0.91, 0.48], [-0.36, 0.56, -1.10, 0.56], [-0.47, 0.57, -1.10, 0.54], [-0.53, 0.56, -1.08, 0.53], [-0.56, 0.545, -1.07, 0.52]]],
       ['ink', 'sole', [[-0.548, 0.54, -1.06, 0.51], [-0.58, 0.54, -1.065, 0.515], [-0.605, 0.52, -1.04, 0.49]]]
@@ -7927,11 +7991,6 @@ function speedsterPart(K, part, side, kind, variant) {
     add({ mirror: true, g: ['outline', [[0, 0.13], [0.30, 0.48], [0.21, 0.13], [0.34, 0.18],
       [0.06, -0.22], [0.13, 0.03], [0, -0.04]], 0.10], m: 'gold', p: [0.46, 0.18, 0.18], r: [0, -0.5, 0], tag: 'earBolt' })
     return
-  }
-  if (part === 'torso') {
-    orb('ivory', [0.38, 0.38, 0.07], [0, 0.24, -0.70], 'badge')
-    add({ g: ['outline', [[0.02, 0.17], [-0.13, -0.02], [-0.02, -0.02], [-0.06, -0.19],
-      [0.14, 0.04], [0.03, 0.04]], 0.035], m: 'gold', p: [0, 0.24, -0.75], tag: 'lightning' })
   }
   if (part === 'pelvis') add({ g: ['loft', [...BELT[1]].reverse().map(([r, y]) => ring(40,
     (c, s, i) => [c * r, y + (r ? (i % 4 < 2 ? 0.015 : -0.015) : 0), s * r * 1.16]))], m: 'gold', tag: 'belt' })
@@ -8317,6 +8376,17 @@ function limbProfile(boxes, joint, lower, arm, kind, pelvis) {
     [b.x, end + low.y * (fighter ? 0.16 : 0.03), fighter ? 0.52 : 0.42, 0, 0],
   ]
   if (seat) rows.length -= 2
+  // a banded joint (a turtle's pad): two close rows at each edge, so the colour changes within 1.2% of the limb, and the band swells 8%
+  if (kind.band) {
+    const half = length * 0.16
+    for (const edge of [bend + half, bend - half]) {
+      const j = rows.findIndex((r, i) => i + 1 < rows.length && r[1] >= edge && rows[i + 1][1] < edge), [a, z] = [rows[j], rows[j + 1]]
+      if (j < 0) continue
+      const at = y => a.map((v, k) => v === undefined || z[k] === undefined ? v : v + (z[k] - v) * (a[1] - y) / (a[1] - z[1]))
+      rows.splice(j + 1, 0, at(edge + length * 0.012), at(edge - length * 0.012))
+    }
+    for (const row of rows) if (Math.abs(row[1] - bend) < half) row[2] *= 1.08
+  }
   return { c, b, low, top, bend, end, length, width, depth, glove, seat, rows }
 }
 
@@ -8374,7 +8444,7 @@ function bindCloth(mesh, geometry, material, tag, parent = mesh.parent) {
 }
 
 // 2-texel inset so neighbouring regions never bleed
-const inset = (lo, hi, t) => lo + 2 / 1024 + (hi - lo - 4 / 1024) * t
+const inset = (lo, hi, t) => lo + 6 / 1024 + (hi - lo - 12 / 1024) * t
 
 const humanBodies = new Map(), loftMaps = new WeakMap()
 function humanBody(rig, key) {
@@ -8400,7 +8470,7 @@ function humanBody(rig, key) {
     }
     const ring = y => { const [x,,r,,,,] = sample(y), suit = kind.legs
       const k = !suit ? 1 : arm ? y > bend ? .8 : .79 : y > bend ? suit : y > bend-length*.2 ? .8 : .5
-      return [-y,(suit && arm && y <= bend ? low.x*.6 : width)*r*k,(suit && arm && y <= bend ? low.z*.65 : depth)*r*k,b.z,x] }
+      return [-y,(suit && arm && y <= bend ? low.x*.6 : width)*r*k,(suit && arm && y <= bend ? low.z*.65 : depth)*r*k,b.z + (arm ? 0 : (kind.glute || 0) * clamp((y - top + length*.5) / (length*.5), 0, 1)),x + (arm ? 0 : Math.sign(b.x - c.x) * (kind.crotch || 0) * clamp((y - top + length*.5) / (length*.5), 0, 1))] }
     let rr, chain
     if (arm) {
       rr = Array.from({length:7},(_,i)=>ring(top-length*.42*i/6))
@@ -8436,12 +8506,35 @@ function agentPaint(ctx, tools, skin, hex, {parts, centre, size}) {
   ctx.fillStyle=hex(0xe6b64e); poly('torso',[[-.022,-.491],[.022,-.491],[.022,-.464],[-.022,-.464]])
 }
 
+// kind.marks: shapes painted on the chest's front, so they add no thickness: { shape: 'oval' | 'diamond' | 'bolt', q: height (a fraction of the body, as the spider's),
+// w: half-width of the body's width, h: half-height of its height, fill }; a bolt is drawn inside the oval of the same q, w and h
+const BOLT = [[0.105, 0.895], [-0.685, -0.105], [-0.105, -0.105], [-0.315, -1], [0.735, 0.21], [0.158, 0.21]]
+function chestMarks(ctx, tools, hex, marks, {parts, centre, size}) {
+  const y = q => -centre.y - size.y * q, part = parts[0], [x0, , x1] = tools.region('torso')
+  const radius = a => { let i = 0; while (i < part.rows.length - 2 && part.rows[i + 1][0] < a) i++
+    const p = part.rows[i], q = part.rows[i + 1]; return p[1] + (q[1] - p[1]) * (a - p[0]) / (q[0] - p[0]) }
+  const at = (x, q) => tools.at('torso', 0.5 + Math.asin(THREE.MathUtils.clamp(x / radius(y(q)), -1, 1)) / (2 * Math.PI), y(q))
+  for (const { shape, q, w, h, fill } of marks) {
+    const pts = shape === 'bolt' ? BOLT.map(([u, v]) => [u * w * size.x, q + v * h])
+      : shape === 'diamond' ? [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([u, v]) => [u * w * size.x, q + v * h])
+      : Array.from({ length: 24 }, (_, i) => [Math.cos(i * Math.PI / 12) * w * size.x, q + Math.sin(i * Math.PI / 12) * h])
+    ctx.fillStyle = hex(fill); ctx.beginPath()
+    for (const [x, qq] of pts) { const [u, v] = at(x, qq); ctx.lineTo(Math.max(x0 + 2, Math.min(x1 - 2, u)), v) }
+    ctx.fill()
+  }
+}
 function uniformPaint(ctx, tools, skin, hex, {parts, centre, size, kind, waist}) {
   ctx.fillStyle=hex(skin.leg);tools.band('torso',-waist,parts[0].rows.at(-1)[0])
   ctx.fillStyle=hex(skin[kind.neck || 'ink'] ?? 0x171b29);tools.band('torso',parts[0].rows[0][0],-centre.y-size.y*(kind.collar || .43))
-  ctx.fillStyle=hex(skin.hand);tools.band('arm',kind.glove === false ? parts[1].rows.at(kind.bare ? -6 : -4)[0] : parts[1].chain[5]+size.y*.025,parts[1].rows.at(-1)[0])
+  ctx.fillStyle=hex(skin.hand);if (!kind.meshGlove) tools.band('arm',kind.glove === false ? parts[1].rows.at(kind.bare ? -6 : -4)[0] : parts[1].chain[5]+size.y*.025,parts[1].rows.at(-1)[0])
   if(!kind.bare){ctx.fillStyle=hex(skin.boot);tools.band('leg',parts[2].chain[5],parts[2].rows.at(-1)[0])}
   ctx.fillStyle=hex(skin.torso);{const [x0,y0]=tools.at('arm',0,parts[1].rows[0][0]),[x1,y1]=tools.at('arm',.5,parts[1].rows[3][0]);ctx.fillRect(x0,Math.min(y0,y1),x1-x0,Math.abs(y1-y0))}
+  if (kind.marks) chestMarks(ctx, tools, hex, kind.marks, {parts, centre, size})
+  if (kind.seam) {         // a darker line down each leg's inner side, from the crotch to the knee: where the legs part, the near thigh reads as a form of its own
+    const leg = parts[2], a0 = leg.rows[0][0], a1 = leg.chain[5], g = ctx.createLinearGradient(0, tools.at('leg', 0.25, a0)[1], 0, tools.at('leg', 0.25, a1)[1])
+    g.addColorStop(0, hex(kind.seam.fill)); g.addColorStop(0.6, hex(kind.seam.fill)); g.addColorStop(1, hex(skin.leg)); ctx.fillStyle = g
+    const [x, y0] = tools.at('leg', 0.25 - kind.seam.w, a0), [x2, y1] = tools.at('leg', 0.25 + kind.seam.w, a1); ctx.fillRect(x, y0, x2 - x, y1 - y0)
+  }
 }
 
 function spiderPaint(ctx, tools, skin, hex, {parts, centre, size}) {
@@ -9685,34 +9778,6 @@ function cloneSkinned(source) {
   return clone
 }
 
-// speed ∝ 1 + a·cos(4π(phase − at)), same length, n keys
-function planted(clip, a, at, n = 60) {
-  const G = 1000, F = [0]
-  for (let i = 1; i <= G; i++) F.push(F[i - 1] + 1 / (1 + a * Math.cos(4 * Math.PI * ((i - 0.5) / G - at))))
-  const times = Array.from({ length: n + 1 }, (_, k) => k / n * clip.duration)
-  const from = times.map((_, k) => { const y = k / n * F[G], i = Math.max(1, F.findIndex(v => v >= y)); return (i - 1 + (y - F[i - 1]) / (F[i] - F[i - 1])) / G * clip.duration })
-  return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map(t => { const I = t.createInterpolant(); return new t.constructor(t.name, times, from.flatMap(x => [...I.evaluate(x)])) }))
-}
-
-const STRIDES = new WeakMap()
-function strided(clip, k, calm) {
-  if (!(k < 1) && !(calm < 1)) return clip
-  k = Math.min(k ?? 1, 1)
-  const by = STRIDES.get(clip) || STRIDES.set(clip, new Map()).get(clip), q = new THREE.Quaternion(), m = new THREE.Quaternion(), o = new THREE.Quaternion()
-  const key = k + ' ' + calm
-  if (!by.has(key)) by.set(key, new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map(t => {
-    const w = /^leg_(upper|lower)[LR]\.quaternion$/.test(t.name) ? k : calm < 1 && /^body_(lower|upper)\.quaternion$/.test(t.name) ? calm : 1
-    if (w >= 1) return t
-    const v = t.values.slice()
-    m.set(0, 0, 0, 0)
-    for (let i = 0; i < v.length; i += 4) { q.fromArray(v, i); if (m.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w); m.set(m.x + q.x, m.y + q.y, m.z + q.z, m.w + q.w) }
-    m.normalize()
-    for (let i = 0; i < v.length; i += 4) q.copy(m).slerp(o.fromArray(v, i), w).toArray(v, i)
-    return new THREE.QuaternionKeyframeTrack(t.name, t.times, v)
-  })))
-  return by.get(key)
-}
-
 // bones: { bone: [x, y, z] }: scales of its children's bind offsets (own frame); clips keep rotations
 // the bind mesh moves too, so costumes and lofts follow
 const RIGS = new WeakMap()
@@ -9851,9 +9916,18 @@ function onModelLoaded(M, gltf) {
     n.frustumCulled = false
     if (n.geometry) n.geometry.userData.shared = true
   })
-  M.anims = (gltf.animations || []).map(c => { const w = M.plant?.[Object.keys(M.clips).find(k => M.clips[k] === c.name)]; return w ? planted(c, w, M.plant.at) : c })
+  M.anims = [...gltf.animations || []]
   M.proto = root
+  clipsIn(M)
+}
+// a model in, or its served clips (moved) in after it: those whose names it lacks join its clips, then its rigs, the rows'
+// profiles and every avatar are made again
+function clipsIn(M) {
+  if (!M.proto) return
+  M.anims.push(...(M.moved || []).filter(c => !M.anims.some(a => a.name === c.name)))
+  RIGS.delete(M.proto)
   for (const C of CHARS) if (bonesOf(C) && MODELS[C.model || 'man'] === M) rigFor(M, bonesOf(C))
+  profilesNow()
   rebuildAvatars()
 }
 
@@ -9908,6 +9982,7 @@ function poseFingers(g, D, R) {
   })
 }
 let ServedBody, dv, dq, dq2, dm
+const FOOT_REACH = 70 * Math.PI / 180, FOOT_DOWN = 45 * Math.PI / 180, TOE_STRAIGHT = 10 * Math.PI / 180
 // made on first use: a realm without three never meets it
 const servedBody = () => ServedBody ||= ((dv = new THREE.Vector3(), dq = new THREE.Quaternion(), dq2 = new THREE.Quaternion(), dm = new THREE.Matrix4()), class ServedBody extends THREE.Group {
   updateMatrixWorld(force) { driveBody(this); super.updateMatrixWorld(force) }
@@ -9946,6 +10021,47 @@ function driveBody(g) {
     }
     e.bone.matrix.compose(e.bone.position, dq2, e.bone.scale)
     e.bone.matrixWorldNeedsUpdate = true
+  }
+  // a foot in the air (its shin's end above the lowest of late) extends toward its shin's end as the shin swings up behind it, from
+  // none with the shin hanging 55 degrees or more below level to FOOT_REACH at 30 below, its toes straightened toward it by up to TOE_STRAIGHT; swinging
+  // forward it lets go between 35 and 40 below and turns up to 25 degrees toward the shin as it does, none once the shin hangs 70 degrees below level; a planted foot, moving, is turned off its shin's tilt
+  R.feet ||= ['l', 'r'].map(s => [R.E.find(e => e.name === 'calf_' + s), g.getObjectByName('foot_' + s)]).filter(f => f.every(Boolean))
+    .map(([c, f]) => { const b = f.children.find(n => n.isBone); return { c, f, q: f.quaternion.clone(), b, bq: b?.quaternion.clone() } })
+  if (R.feet.length === 2) {
+    const tip = F => { const b = R.box[F.c.a]; b.updateWorldMatrix(true, false); return dv.set(0, b.position.length(), 0).applyMatrix4(b.matrixWorld).y - g.parent.matrixWorld.elements[13] }
+    const y = R.feet.map(tip), shin = R.box[R.feet[0].c.a].position.length() * R.box[R.feet[0].c.a].getWorldScale(dv).y
+    R.ground = Math.min(...y, (R.ground ?? Infinity) + 0.002 * shin)          // the lowest foot of late over the body's root, creeping up
+    const [s, axis, toes, up] = R.fv ||= [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]
+    R.feet.forEach((F, i) => {
+      const lift = (y[i] - R.ground) / shin, w = Math.min(1, Math.max(0, (lift - 0.04) / 0.1))
+      F.f.quaternion.copy(F.q); F.b?.quaternion.copy(F.bq)
+      s.set(0, 1, 0).applyQuaternion(F.c.q)
+      const e = Math.asin(Math.max(-1, Math.min(1, s.y))), ramp = (a, b) => { const u = Math.min(1, Math.max(0, (e + a) / b)); return u * u * (3 - 2 * u) }
+      if (Math.abs(e - (F.e ?? e + 1)) > 0.003) { F.d = (F.d ?? 0) + ((e < (F.e ?? e) ? 1 : 0) - (F.d ?? 0)) * 0.5; F.e = e }      // the swing's way, updated as the shin moves
+      const k = w * (ramp(0.96, 0.436) * (1 - F.d) + ramp(0.70, 0.09) * F.d), back = w * F.d * (1 - k) * ramp(1.22, 0.3) * 25 * Math.PI / 180
+      if (k > 0 || back > 0) {
+        const q = dq.multiplyQuaternions(F.c.q, F.q), t = dv.set(0, 1, 0).applyQuaternion(q), n = axis.crossVectors(t, s).length()
+        if (n > 1e-6) {
+          q.premultiply(dq2.setFromAxisAngle(axis.divideScalar(n), Math.min(t.angleTo(s), FOOT_REACH) * k - back))
+          F.f.quaternion.copy(dq2.copy(F.c.q).invert().multiply(q))
+        }
+        if (F.b) {
+          dq2.setFromUnitVectors(toes.set(0, 1, 0).applyQuaternion(F.bq), up)
+          F.b.quaternion.premultiply(dq2.slerp(dq.identity(), 1 - k * Math.min(1, TOE_STRAIGHT / Math.max(1e-6, 2 * Math.acos(Math.min(1, Math.abs(dq2.w)))))))
+        }
+      }
+      let mv = 0; for (let o = g.parent; o; o = o.parent) if ('moving' in o.userData) { mv = o.userData.moving; break }
+      if (w < 1 && mv > 0) {          // moving, near the ground it turns off the shin's tilt, standing as it does upright
+        const q = dq.multiplyQuaternions(F.c.q, F.f.quaternion)
+        q.premultiply(dq2.setFromUnitVectors(s, axis.set(0, -1, 0)).slerp(R.fq ||= new THREE.Quaternion(), 1 - (1 - w) * mv)); F.f.quaternion.copy(dq2.copy(F.c.q).invert().multiply(q))
+      }
+      if (F.b && e > -1.4 && e < -0.35) {          // a shoe pointing down past FOOT_DOWN turned back up to it
+        const q = dq.multiplyQuaternions(F.c.q, F.f.quaternion), d = toes.copy(F.b.position).applyQuaternion(q), h = Math.hypot(d.x, d.z), a = Math.atan2(-d.y, h) - FOOT_DOWN
+        if (a > 0 && h > 1e-6) { q.premultiply(dq2.setFromAxisAngle(axis.set(-d.z, 0, d.x).divideScalar(h), a)); F.f.quaternion.copy(dq2.copy(F.c.q).invert().multiply(q)) }
+      }
+      F.f.matrix.compose(F.f.position, F.f.quaternion, F.f.scale); F.f.matrixWorldNeedsUpdate = true
+      if (F.b) { F.b.matrix.compose(F.b.position, F.b.quaternion, F.b.scale); F.b.matrixWorldNeedsUpdate = true }
+    })
   }
   if (D.fingers?.length) poseFingers(g, D, R)
 }
@@ -10110,6 +10226,14 @@ async function loadCars() {
   }
 }
 
+// a model's served clips (its `moves`, a plain glTF), from assets/ beside the page, else the published site; without them its own
+// clips stand in
+async function movesFor(M) {
+  if (!M.moves || location.protocol === 'file:') return
+  for (const url of [ASSET_DIR + M.moves, ASSET_SITE + M.moves]) {
+    try { return M.moved = (await scene3d.load.gltf(url)).animations } catch (e) { console.warn('moves ' + url + ' failed:', e && e.message) }
+  }
+}
 // gltf() may throw or reject; either keeps the capsule fallback
 function loadModels() {
   for (const name of Object.keys(MODELS)) {
@@ -10118,6 +10242,7 @@ function loadModels() {
     try {
       scene3d.load.gltf(M.url).then(g => onModelLoaded(M, g))
         .catch(e => console.warn('model ' + name + ' failed:', e && e.message))
+      movesFor(M).then(() => clipsIn(M)).catch(e => console.warn('moves for ' + name + ' failed:', e && e.message))
     } catch (e) {
       console.warn('model ' + name + ' unavailable, using capsules:', e && e.message)
     }
@@ -11706,8 +11831,8 @@ function bodyStep(B, M, id, cid, key, more) {
   if (!(B.warm ||= warmSteps(B.inst)).next().done) return false
   if (!B.todo) {
     const prof = profOf(id, cid), mixer = new THREE.AnimationMixer(B.inst)
-    B.todo = [prof[1], prof.sprint].filter(p => p && M.anims.some(c => c.name === p.clip) && !walkLows.has(lowKey(key, p)))
-      .map(p => ({ m: mixer.clipAction(strided(M.anims.find(c => c.name === p.clip), p.stride, p.calm)), mixer, inst: B.inst, k: lowKey(key, p), i: 0, low: Infinity }))
+    B.todo = dropsOf(prof).filter(p => M.anims.some(c => c.name === p.clip) && !walkLows.has(lowKey(key, p)))
+      .map(p => ({ m: mixer.clipAction(M.anims.find(c => c.name === p.clip)), mixer, inst: B.inst, k: lowKey(key, p), i: 0, low: Infinity }))
   }
   while (B.todo.length && measureLows(B.todo[0], more)) B.todo.shift()
   return !B.todo.length
@@ -11878,7 +12003,7 @@ function* avatarSteps(id, cid, cap, body) {
   if (a) dropAvatar(id)
   const C = GAME.participant(id, cid)
   const tint = GAME.looks.color(id, cid)
-  let mesh, mixer = null, actions = null, drop = 0, walkDrop = 0, sprintDrop = 0, ankle = 0, turned = new Map()
+  let mesh, mixer = null, actions = null, drop = 0, drops = {}, paces = {}, ankle = 0, footLow = 0, turned = new Map()
 
   const key = GAME.looks.key(id, cid), built = M.kind === 'built', ready = prepReady.get(key)
   if (id >= 0 && !body && ready && !offPlay() && ready.a.cid === cid && ready.proto === M.proto) {
@@ -11897,19 +12022,19 @@ function* avatarSteps(id, cid, cap, body) {
     const inst = body || bodyFor(M, id, cid, key, C)
     mixer = new THREE.AnimationMixer(inst)
     actions = {}
-    for (const p of [...prof, prof.sprint, prof.crouch].filter(Boolean)) {
+    for (const p of [...prof, prof.walk, prof.sprint, prof.crouch].filter(Boolean)) {
       if (actions[p.clip]) continue
       const clip = M.anims.find(c => c.name === p.clip)
-      if (clip) actions[p.clip] = mixer.clipAction(strided(clip, p.stride, p.calm))
+      if (clip) actions[p.clip] = mixer.clipAction(clip)
     }
     const first = actions[prof[0].clip]
-    for (const p of [prof[1], prof.sprint]) {
-      const m = p && actions[p.clip], k = p && lowKey(key, p)
+    for (const p of dropsOf(prof)) {
+      const m = actions[p.clip], k = lowKey(key, p)
       if (m && !walkLows.has(k)) measureLows({ m, mixer, inst, k, i: 0, low: Infinity })
     }
     if (first) { first.play(); mixer.update(0) }
     const S = standOf(C)
-    for (const [bone] of turnsOf(inst, [...C.turns || [], ...S || [], ...MODELS[C.model || 'man'].upright || []])) turned.set(bone, bone.quaternion.clone())
+    for (const [bone] of turnsOf(inst, [...C.turns || [], ...S || [], ...(MODELS[C.model || 'man'].idleCalm?.bones || []).map(n => [n, 0, 0, 0])])) turned.set(bone, bone.quaternion.clone())
     turn(inst, C.turns)
     const low = S && (yield* boundsSteps(inst)).minY
     turn(inst, S)
@@ -11917,11 +12042,13 @@ function* avatarSteps(id, cid, cap, body) {
     fitToCapsule(inst, C.h * 2 + C.r * 2, b.h, b.minY, M.yaw)
     inst.userData.y = inst.position.y
     drop = (low - b.minY) * (C.h * 2 + C.r * 2) / b.h || 0
-    walkDrop = (walkLows.get(lowKey(key, prof[1])) - b.minY) * (C.h * 2 + C.r * 2) / b.h || 0
-    sprintDrop = prof.sprint ? (walkLows.get(lowKey(key, prof.sprint)) - b.minY) * (C.h * 2 + C.r * 2) / b.h || 0 : 0
+    for (const p of dropsOf(prof)) {
+      drops[p.clip] = (walkLows.get(lowKey(key, p)) - b.minY) * (C.h * 2 + C.r * 2) / b.h || 0
+      paces[p.clip] = walkPaces.get(lowKey(key, p)) / b.h || 0          // statures/s at rate 1
+    }
     mesh = new THREE.Group()
     mesh.add(inst)
-    ankle = ankleOf(mesh)
+    ankle = ankleOf(mesh); footLow = footLowOf(mesh)
   } else {
     mesh = new THREE.Mesh(
       new THREE.CapsuleGeometry(C.r, C.h * 2, 6, 16),
@@ -11931,7 +12058,7 @@ function* avatarSteps(id, cid, cap, body) {
   yield
   avatarGroup.add(mesh)
   mesh.traverse(cullSkin)
-  avatars.set(id, { mesh, cid, spec: C, stand: standOf(C), mixer, actions, prof, drop, walkDrop, sprintDrop, ankle, turned, anim: -1, fast: false, v: 0, model: built || !!M.proto,
+  avatars.set(id, { mesh, cid, spec: C, stand: standOf(C), mixer, actions, prof, drop, drops, paces, ankle, footLow, turned, anim: -1, gait: null, v: 0, model: built || !!M.proto,
     ...built && { height: 2 * (C.h + C.r), animate: M.animate, built: builtParts(mesh) } })
   updateCap(avatars.get(id), cap, id)
   const F = COSTUMES[C.costume]?.form
@@ -12098,6 +12225,49 @@ function drawAura(id, want, dt) {
   if (!J || !('aura' in J)) return
   a.auraOp = Math.min(1, Math.max(0, (a.auraOp || 0) + (want >= 2 ? 4 : -4) * dt))
   if (a.auraOp > 0) bodyShell(id, J.aura, a.auraOp * 0.35, 0.08)
+}
+// A thrusting jet draws its JET_FX exhaust: one mesh, its flames in one geometry per row, as many draws as there are flyers thrusting. The tank (wire column
+// 12, which every machine sees) falls only while the jet thrusts, so a fall is the thrust and the flame holds `hold` s past the last one; in the air only.
+const thrustPool = [], thrustGeo = new WeakMap()
+function thrustGeometry(F) {
+  let g = thrustGeo.get(F)
+  if (g) return g
+  const pos = [], col = [], idx = [], N = 12, tip = new THREE.Color(F.color), heart = new THREE.Color(F.core)
+  // three nested cones, additive, each closing to a point: a wide faint halo, the flame, a short bright core; down each, width and glow fall to nothing
+  const layers = [[1.9, 1, 0.16, tip], [1, 0.85, 0.4, heart.clone().lerp(tip, 0.6)], [0.5, F.coreLen, 0.8, heart]]      // width, length, glow, colour at the nozzle
+  const rings = [[0, 1, 1, 0], [0.3, 0.7, 0.55, 0.35], [0.65, 0.35, 0.2, 0.75], [1, 0, 0, 1]]                         // down a cone: depth, width, glow, share of the tip colour
+  for (const [nx, ny, nz] of F.nozzles) for (const [w, l, a, c0] of layers) {
+    const base = pos.length / 3
+    for (const [d, r, k, m] of rings) { const c = c0.clone().lerp(tip, m)
+      for (let i = 0; i < N; i++) {
+        const th = i / N * Math.PI * 2
+        pos.push(nx + Math.cos(th) * F.wid * w * r, ny - F.len * l * d, nz + Math.sin(th) * F.wid * w * r); col.push(c.r, c.g, c.b, a * k)
+      } }
+    for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < N; i++) {
+      const p = base + r * N + i, q = base + r * N + (i + 1) % N
+      idx.push(p, p + N, q, q, p + N, q + N)
+    }
+  }
+  g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx)
+  thrustGeo.set(F, g)
+  return g
+}
+function drawThrust(id, fuel, anim, t) {
+  const a = avatars.get(id), F = a && JET_FX[GAME.participant(id, a.cid).jet?.fx]
+  if (!F) return
+  if (a.fuelSeen !== fuel) { if (fuel < a.fuelSeen - 0.004) a.thrustAt = t; a.fuelSeen = fuel }
+  const left = F.hold * 1000 - (t - a.thrustAt), hover = (anim === 2 || anim === 5) && F.idle > 0      // airborne in the hover pose, burning or between thrusts
+  if (!a.mesh.visible || anim < 2 || !(left > 0 || hover)) return
+  const k = left > 0 ? F.idle + (1 - F.idle) * Math.min(1, left / 120) : F.idle      // the share of the full flame: a thrust burns it whole and eases down to the idle
+  const m = poolMesh(thrustPool, avatarGroup, () => new THREE.Mesh(undefined,
+    new THREE.MeshBasicMaterial({ vertexColors: true, ...FX, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, toneMapped: false })))
+  if (m.parent !== avatarGroup) avatarGroup.add(m)
+  const s = a.spec.h + a.spec.r, w = t / 1000 * F.flicker * Math.PI * 2 + id * 1.7
+  m.geometry = thrustGeometry(F)
+  m.position.copy(a.mesh.position); m.quaternion.copy(a.mesh.quaternion)
+  m.scale.set(s * (1 + 0.08 * Math.sin(w * 1.7)), s * k * (1 + 0.14 * Math.sin(w) + 0.08 * Math.sin(w * 2.9)), s * (1 + 0.08 * Math.sin(w * 1.3)))
+  m.material.opacity = F.alpha * ghostOf(a) * Math.max(k, Math.min(1, left / 120)) * (0.88 + 0.12 * Math.sin(w * 2.3))
 }
 // Whoever is under an effect wears it in their skin: its vertex colours drawn toward the effect row's hue,
 // each keeping its lightness; cached per geometry and colour
@@ -12297,14 +12467,38 @@ function drawHealth(id, hp) {
     n.material.emissive.copy(n.material.color)
   }
 }
-// sprint lightning: strands at [height, side] × stature; bolts off the limbs, re-struck every RUN_FLICK ms
-const RUN_STRANDS = [[-0.42, 0.1], [-0.2, -0.13], [0.02, 0.14], [0.22, -0.1], [0.4, 0.07]], RUN_FLICK = 60, ORANGE = [1, 0.55, 0.05]
+// sprint lightning: strands at [height, side] × stature; bolts off the limbs, re-struck every RUN_FLICK ms; a row's sprintBolts.out
+// keeps each limb bolt's ends at least that many radii from its axis, so they wrap the body instead of crossing it
+const RUN_STRANDS = [[-0.42, 0.1], [-0.3, -0.13], [-0.18, 0.14], [-0.04, -0.1], [0.1, 0.07]], RUN_FLICK = 60, ORANGE = [1, 0.55, 0.05]
 // a dash row's mark: halfway from its speed to its dash's
 const dashV = a => a.dashV ??= (G => G?.kind === 'dash' ? (a.spec.speed + G.speed) / 2 : Infinity)(a.spec.far && GUNS[gunNamed(a.spec.far)])
 // lit: fast and running, or in the air off a lit run or at a dash's speed (a knock or a plain fall never lights it)
 function runLit(a, want) {
   const fast = a.v > 1.5 * (a.spec.run ?? a.spec.speed * RUN), D = dashV(a)
   return a.lit = fast && (want === 1 || (want === 2 || want === 3) && (!!a.lit || a.stepV > D))
+}
+// a row's echo: faded copies of its drawn skinned meshes on the same skeleton, moved back along its facing
+let echoT
+function drawEcho(a, moving) {
+  const E = a.spec.echo, k = moving ? Math.min(1, Math.max(0, (a.v - E.at) / E.at)) : 0
+  if (!a.echo) {
+    if (!k) return
+    a.echo = []
+    a.mesh.traverse(n => { if (n.isSkinnedMesh && n.geometry.index?.count) for (let i = 1; i <= E.n; i++) {
+      const e = new THREE.SkinnedMesh(n.geometry, n.material.clone())
+      e.bind(n.skeleton, n.bindMatrix); e.bindMode = 'detached'
+      e.matrixAutoUpdate = e.matrixWorldAutoUpdate = e.frustumCulled = e.castShadow = false
+      ghostMaterial(e.material); e.material.opacity = E.op / i
+      e.userData = { of: n, i }
+      avatarGroup.add(e); a.echo.push(e)
+    } })
+  }
+  const [t, b] = echoT ||= [new THREE.Matrix4(), new THREE.Vector3()]
+  b.set(0, 0, 1).transformDirection(a.mesh.matrixWorld)
+  for (const e of a.echo) {          // drawn at its bind's inverse times this: the body's own skinned pose, moved back
+    e.visible = k > 0 && a.mesh.visible && e.userData.of.visible
+    const d = E.gap * e.userData.i * k; e.matrixWorld.copy(e.bindMatrix).premultiply(t.makeTranslation(b.x * d, 0, b.z * d))
+  }
 }
 function drawRunTrail(a, moving, t, id = 0, ticked) {
   if (a.airLit) moving = true
@@ -12378,7 +12572,8 @@ function drawRunTrail(a, moving, t, id = 0, ticked) {
   for (let i = 1; i < vis + ends; i++) {
     const first = pt(i - 1), next = pt(i)
     const dx = next.x - first.x, dz = next.z - first.z, L = (Math.hypot(dx, dz) || 1) / H, age = u => Math.max(0, 1 - (t - first.w - (next.w - first.w) * u) / 280)
-    const at = (v, s, u, jag, w = RUN_STRANDS[s][1] + jag) => v.set(first.x + dx * u + dz / L * w, first.y + (next.y - first.y) * u + (RUN_STRANDS[s][0] + jag / 2) * H, first.z + dz * u - dx / L * w)
+    const wide = (a.spec.sprintBolts?.out ?? 0) * a.spec.r / H, side = w => Math.sign(w) * Math.max(Math.abs(w), wide)
+    const at = (v, s, u, jag, w = side(RUN_STRANDS[s][1]) + jag) => v.set(first.x + dx * u + dz / L * w, first.y + (next.y - first.y) * u + (RUN_STRANDS[s][0] + jag / 2) * H, first.z + dz * u - dx / L * w)
     for (let s = 0; s < 5; s++) {
       for (let j = 0; j < 3; j++) {
         const jag = j => j % 3 ? (j === 1 ? 1 : -1) * (0.03 + 0.05 * cityHash(Math.round(first.w) * 8 + s * 3 + j) / 2 ** 32) : 0
@@ -12396,8 +12591,12 @@ function drawRunTrail(a, moving, t, id = 0, ticked) {
     m.forEach((from, i) => {
       const r = n => cityHash(((id * 131 + k) * 17 + i) * 13 + n) / 2 ** 32, alpha = 0.7 + 0.3 * r(8)
       if (r(0) > 0.6) return
-      if (r(1) < 0.35) tip.copy(m[(i + 1 + Math.floor(r(2) * 7)) % m.length])          // to another limb, or 0.3-0.6 m out
+      const out = a.spec.sprintBolts?.out * a.spec.r, off = v => { const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz)
+        if (d < out) v.set(p.x + (d > 1e-4 ? dx / d : bz) * out, v.y, p.z + (d > 1e-4 ? dz / d : -bx) * out); return v }
+      if (out) from = off((trail.from ||= new THREE.Vector3()).copy(from))
+      if (!out && r(1) < 0.35) tip.copy(m[(i + 1 + Math.floor(r(2) * 7)) % m.length])          // to another limb, or 0.3-0.6 m out
       else tip.set(bx + r(3) - 0.5, r(4) - 0.5, bz + r(5) - 0.5).setLength(0.3 + 0.3 * r(6)).add(from)
+      if (out) off(tip)
       const pt = (j, o, v) => v.lerpVectors(from, tip, j / 6).add(trail.across.set(r(o + j) - 0.5, r(o + 9 + j) - 0.5, r(o + 18 + j) - 0.5)
         .multiplyScalar(j % 6 ? (o > 10 ? 0.4 : 0.18) : 0))
       for (let j = 0; j < 8; j++) {                     // 6 sharply jittered steps, then a 2-step branch off the second
@@ -12531,13 +12730,14 @@ function posePunch(a, t, restore = false, hold) {
   const phase = age / duration, palms = charging || kind === 'palms'
   const weight = hold ? Math.min(1, (t - a.holdAt) / 150) : charging ? Math.min(1, phase / 0.18) : kind === 'slam' ? Math.min(1, (1 - phase) / 0.6) : Math.min(1, kind === 'palms' ? 1 : phase / 0.12, (1 - phase) / 0.2)
   const strike = charging ? 0 : Math.sin(Math.PI * Math.min(1, phase / (kind === 'jab' ? 0.7 : 0.45)))
+  const pk = a.spec.jet?.poses?.[hold] ?? hold, sway = MODELS[a.spec.model || 'man'].poseSway?.[pk]
   for (const part of p.parts) {
     part.base.copy(part.bone.quaternion)
     const whole = kind === 'slam' || kind === 'rake'
-    if (part.neck && hold !== 'ceiling' || part.leg && !(hold ? hold !== 'lift' : whole && part[kind]) || part.body && !(hold ? part[hold] : whole && part[kind])) continue
-    const [to, ms, k] = hold === 'climb' ? ['pull', 110, 1] : hold === 'ceiling' && !part.body && !part.neck ? ['crawl', 180, Math.min(1, a.v / 2)] : []
-    if (to) part.target.copy(part[hold]).slerp(part[to], (1 + Math.sin(t / ms) * (part.leg ? -part.side : part.side) * k) / 2)      // a limb swing
-    else if (hold) part.target.copy(part[hold])
+    if (part.neck && hold !== 'ceiling' || part.leg && !(hold ? hold !== 'lift' : whole && part[kind]) || part.body && !(hold ? part[pk] : whole && part[kind])) continue
+    const [to, ms, k] = sway && !part.neck && (!part.body || part[sway[0]]) ? sway : hold === 'climb' ? ['pull', 110, 1] : hold === 'ceiling' && !part.body && !part.neck ? ['crawl', 180, Math.min(1, a.v / 2)] : []
+    if (to) part.target.copy(part[pk]).slerp(part[to], (1 + Math.sin(t / ms) * (part.body ? 1 : part.leg ? -part.side : part.side) * k) / 2)      // a limb swing
+    else if (hold) part.target.copy(part[pk])
     else if (whole) part.target.copy(part[kind])
     else part.target.copy(palms ? part.cup : part.guard).slerp(palms ? part.push : kind === 'rise' ? part.rise : part.jab,
       palms || part.side === (kind === 'rise' ? -1 : p.side) ? strike : 0)
@@ -12764,16 +12964,18 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
   if (!n) a.at?.set(m.x + sh[0], m.y + sh[1], m.z + sh[2])
   if (a.spec.trail) a.airLit = runLit(a, want) && want !== 1
   if (a.spec.trail) drawRunTrail(a, want === 1 && a.v > 1.5 * (a.spec.run ?? a.spec.speed * RUN), ticks ? drawnT() : t, id, !!ticks)
+  if (a.spec.echo) drawEcho(a, want === 1)
   if (a.spec.sparks !== undefined) throwSparks(a, want === 1, dt, t)
   if (still) return
   if (a.animate) { if (a.hold !== hold) { a.hold = hold; wear(a) } a.anim = want; a.animate(a, want, dt, t); return }
   if (!a.mixer) return
   posePunch(a, t, true)
-  // sprint clip past halfway from run to sprint, with hysteresis
-  const S = a.prof.sprint, fast = want === 1 && !!S && a.v > S.at * (a.fast ? 0.95 : 1.05), p = fast ? S : a.prof[want]
-  if ((a.anim !== want || a.fast !== fast) && p && a.actions[p.clip]) {
+  // moving: the walk under its speed, the sprint past its, with hysteresis
+  const S = a.prof.sprint, W = a.prof.walk, hy = q => a.gait === q ? 0.05 : -0.05
+  const gait = want !== 1 ? null : S && a.v > S.at * (1 - hy(S)) ? S : W && a.v < W.at * (1 + hy(W)) ? W : null, p = gait || a.prof[want]
+  if ((a.anim !== want || a.gait !== gait) && p && a.actions[p.clip]) {
     const next = a.actions[p.clip]
-    const prevP = a.fast ? S : a.prof[a.anim] ?? a.prof[0]
+    const prevP = a.gait || a.prof[a.anim] || a.prof[0]
     const prev = prevP ? a.actions[prevP.clip] : null
     next.reset().play()
     next.timeScale = p.rate
@@ -12786,21 +12988,34 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
     }
     if (prev && prev !== next) {
       if (a.anim === want) next.time = prev.time / prev.getClip().duration * next.getClip().duration
-      next.crossFadeFrom(prev, 0.18)
+      const air = want === 1 && (prevP === a.prof[2] || prevP === a.prof[3]), M = MODELS[a.spec.model || 'man']
+      if (air) a.touchAt = t
+      next.crossFadeFrom(prev, p.fade ?? (air ? M.landFade : want === 3 && prevP === a.prof[2] ? M.fallFade : undefined) ?? 0.18)
     }
-    a.anim = want; a.fast = fast
+    a.anim = want; a.gait = gait
+  }
+  if (p?.paced && a.actions[p.clip]) {
+    const pace = a.paces[p.clip], v = want === 1 || want === 'crouchRun' ? a.v : p.v
+    a.actions[p.clip].timeScale = pace ? Math.min(MODELS[a.spec.model || 'man'].paceTop ?? 2.5, Math.max(0.25, v / (pace * 2 * (a.spec.h + a.spec.r)))) : p.rate
   }
   for (const [b, q] of a.turned) b.quaternion.copy(q)      // last frame's turns off: the mixer only writes a bone whose clip value moved
   a.mixer.update(t < (a.holdTo || 0) ? 0 : dt)
   for (const [b, q] of a.turned) q.copy(b.quaternion)
-  // row turns over the clip; its stand over idle by idle's weight
+  // row turns over the rig's own clips (the moving clips carry their own posture); its stand over idle by idle's weight
   const legs = want !== 4 || a.spec.wallRun
-  if (!hold && legs) turn(a.mesh, a.spec.turns)
+  a.moving = 0
   if (!hold && legs) {
     const all = Object.values(a.actions).reduce((s, x) => s + (x.isScheduled() && x.getEffectiveWeight()), 0) || 1
     const share = p => { const x = a.actions[p.clip]; return x?.isScheduled() ? x.getEffectiveWeight() / all : 0 }
-    const k = a.mesh.children[0], vr = share(a.prof[1]), vs = a.prof.sprint ? share(a.prof.sprint) : 0, v = vr + vs
-    k.position.y = k.userData.y - a.walkDrop * vr - a.sprintDrop * vs
+    const k = a.mesh.children[0], moves = movesOf(a.prof), v = moves.reduce((s, p) => s + share(p), 0)
+    calmIdle(a, share(a.prof[0]))
+    turn(a.mesh, a.spec.turns, 1 - v); a.moving = k.userData.moving = v
+    if (a.prof.walk) turn(a.mesh, a.spec.walkTurns, share(a.prof.walk))
+    turn(a.mesh, a.spec.moveTurns, v)
+    turn(a.mesh, a.spec.runTurns, v - (a.prof.walk ? share(a.prof.walk) : 0))
+    turn(a.mesh, a.spec.airTurns, share(a.prof[2]) + (a.prof[3] !== a.prof[2] ? share(a.prof[3]) : 0))
+    k.position.y = k.userData.y - dropsOf(a.prof).reduce((s, p) => s + share(p) * (a.drops[p.clip] || 0), 0)
+    if (t - (a.touchAt ?? -Infinity) < (MODELS[a.spec.model || 'man'].landHold || 0) * 1000) k.position.y += Math.max(0, a.footLow - footLowOf(a.mesh))
     if (a.stand) {
       a.idled ||= want === 0
       const w = a.idled ? share(a.prof[0]) : 0
@@ -12810,7 +13025,6 @@ function setAnim(id, want, dt, t, hold, still, ticks, shift) {
       for (const [p, list] of MODELS[a.spec.model || 'man'].sway || []) turn(a.mesh, list, w * Math.sin(a.swayT / p + a.cid * 1.7))
       k.position.y += (w && w * (a.ankle - ankleOf(a.mesh))) - a.drop * (1 - w - v)
     }
-    turn(a.mesh, MODELS[a.spec.model || 'man'].upright, vr)
   }
   if (want === 'crouchRun') { const k = a.mesh.children[0], y = ankleOf(a.mesh); turn(a.mesh, MODELS[a.spec.model || 'man'].crouchRun); k.position.y += y - ankleOf(a.mesh) }
   const F = COSTUMES[a.spec.costume]?.form
@@ -12846,8 +13060,27 @@ function turnsOf(root, list) {
   if (!turns) byList.set(list, turns = root.getObjectsByProperty('isBone', true).flatMap(b => (list || []).filter(([name]) => b.name === name || b.name.replace(/[LR]$/, '') === name).map(t => [b, ...t])))
   return turns
 }
+// the lowest of a body's foot joints (ankle ends, a served body's balls and toe tips), in its root's frame
+const footLowOf = root => { root.updateMatrixWorld(true); let y = Infinity
+  for (const b of root.getObjectsByProperty('isBone', true)) {
+    if (b.name.startsWith('leg_lower')) y = Math.min(y, root.worldToLocal(b.localToWorld(new THREE.Vector3(0, b.position.length(), 0))).y)
+    else if (/^ball(_leaf)?_[lr]$/.test(b.name)) y = Math.min(y, root.worldToLocal(b.getWorldPosition(new THREE.Vector3())).y)
+  }
+  return y }
 const ankleOf = root => { root.updateMatrixWorld(true); return Math.min(...root.getObjectsByProperty('isBone', true).filter(b => b.name.startsWith('leg_lower')).map(b => root.worldToLocal(b.localToWorld(new THREE.Vector3(0, b.position.length(), 0))).y)) }
 // turns [bone, x, y, z] rad by weight w on a rig, y and z mirrored on the right
+// the idle's trunk and head pulled toward the clip's own mean pose by w, keeping the model's idleCalm.keep of their swing
+function calmIdle(a, w) {
+  const C = MODELS[a.spec.model || 'man'].idleCalm, clip = w > 0 && C && a.actions[a.prof[0].clip]?.getClip()
+  if (!clip) return
+  if (a.calm?.clip !== clip) a.calm = { clip, bones: C.bones.map(n => {
+    const b = a.mesh.getObjectByName(n), t = clip.tracks.find(t => t.name === n + '.quaternion')
+    if (!b || !t) return null
+    const m = new THREE.Quaternion(0, 0, 0, 0), q = new THREE.Quaternion()
+    for (let i = 0; i < t.values.length; i += 4) { q.fromArray(t.values, i); if (m.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w); m.set(m.x + q.x, m.y + q.y, m.z + q.z, m.w + q.w) }
+    return [b, m.normalize()] }).filter(Boolean) }
+  for (const [b, m] of a.calm.bones) b.quaternion.slerp(m, (1 - C.keep) * w)
+}
 function turn(root, list, w = 1) {
   if (w && list) for (const [b, , x, y, z] of turnsOf(root, list)) { const s = b.name.endsWith('R') ? -1 : 1; b.quaternion.multiply((turnIn ||= new THREE.Quaternion()).setFromEuler((turnBy ||= new THREE.Euler()).set(x * w, y * s * w, z * s * w))) }
 }
@@ -12862,6 +13095,7 @@ function dropAvatar(id) {
     const m = a.runTrail.mesh
     m.removeFromParent(); m.geometry.dispose(); m.material.dispose()
   }
+  for (const e of a.echo || []) { e.removeFromParent(); e.material.dispose() }
   if (a.shadow) { a.shadow.removeFromParent(); a.shadow.geometry.dispose(); a.shadow.material.dispose() }
   avatarGroup.remove(a.mesh)
   // Do not dispose shared costume geometry when dropping one avatar.
@@ -12930,6 +13164,8 @@ function heldGun(id, state, t) {
   const a = avatars.get(id)
   return GUNS[a?.shotGun]?.flashMs > t - a.shotAt ? a.shotGun : Number.isInteger(state.gun) && GUNS[state.gun] ? state.gun : handsOf(GAME.participant(id, a.cid))
 }
+let heldTurn, heldId, heldTo
+const HELD_DIP = 40 * Math.PI / 180
 function drawHeld(id, state, t, view = null, fade = 1) {
   const a = avatars.get(id)
   if (!a) return
@@ -12954,7 +13190,7 @@ function drawHeld(id, state, t, view = null, fade = 1) {
     }
     if (G.tether) a.held.add(new THREE.Mesh(kitGeometry(['box', 1, 1, 1, 0]), new THREE.MeshBasicMaterial({ color: G.glow ?? G.color })))
     ownMaterials(a.held)
-    a.heldGun = gun
+    a.heldGun = gun; a.heldLen = new THREE.Box3().setFromObject(a.held).getSize(new THREE.Vector3()).length()
     avatarGroup.add(a.held)
   }
   grip.gun = (a.socket ||= handSocket(a)).object.name.endsWith('_l') ? 'l' : 'r'
@@ -12978,6 +13214,19 @@ function drawHeld(id, state, t, view = null, fade = 1) {
     held.scale.setScalar(Math.min(1.1, Math.max(0.65, (a.spec.h + a.spec.r) / 0.9)) * (G.heldScale || 1))
     const pitch = Number.isFinite(state.pitch) ? state.pitch : a.shotPitch || 0, yaw = a.seatAim?.active ? state.yaw || 0 : a.face ?? (state.yaw || 0)
     held.rotation.set(pitch, yaw + (G.tether && a.shotGun === gun && age >= 0 && age < SLASH_MS ? (age / SLASH_MS - 0.5) * 2 * G.spread : G.melee && a.seatAim?.active ? a.seatAim.theta : 0), 0, 'YXZ')
+    // a gun moving and out of the aim turns with the forearm (from the joint of the bone that holds the grip to the grip), tipped
+    // toward the ground by HELD_DIP, less as the forearm itself points lower: its forward carried there by the least turn; a short gun wholly, one HELD_LONG or longer not at all
+    const free = (a.moving || 0) * (1 - grip.aim) * Math.min(1, Math.max(0, (HELD_LONG - a.heldLen * held.scale.x) / 0.3)), S = a.socket.object
+    if (free > 0 && !G.melee && !G.tether && S.isBone) {
+      const [f, d, q, ax, down] = heldTurn ||= [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]
+      d.setFromMatrixPosition(S.matrixWorld).negate().add(held.position).normalize(); f.set(0, 0, -1).applyQuaternion(held.quaternion)
+      const K = a.spec.carry || MODELS[a.spec.model || 'man'].carry
+      if (K && Math.hypot(d.x, d.z) > 1e-4) {          // toward a carry K.pitch below level, the wrist turning at most K.wrist from the forearm
+        const to = (heldTo ||= new THREE.Vector3()).set(d.x, 0, d.z).normalize().setY(-Math.tan(K.pitch * Math.PI / 180)).normalize(), turn = d.angleTo(to)
+        if (turn > 1e-4) d.applyAxisAngle(ax.crossVectors(d, to).normalize(), Math.min(turn, K.wrist * Math.PI / 180))
+      } else { const dip = HELD_DIP * Math.min(1, d.angleTo(down) / (Math.PI / 2)); if (dip > 1e-4) d.applyAxisAngle(ax.crossVectors(d, down).normalize(), dip) }
+      held.quaternion.premultiply(q.setFromUnitVectors(f, d).slerp(heldId ||= new THREE.Quaternion(), 1 - free))
+    }
   }
   if (G.beat) held.scale.multiplyScalar(1 + G.beat.depth * Math.max(0, Math.sin(Math.PI * 2 * G.beat.hz * age / 1000)) ** 3)
   if (G.tether) {
@@ -19242,7 +19491,7 @@ function remoteAt(t) {
     const dy = Math.atan2(Math.sin(p[F.yaw] - q[F.yaw]), Math.cos(p[F.yaw] - q[F.yaw])) || 0
     out.push({ id, x: s.x + tr.ox, y: s.y + tr.oy, z: s.z + tr.oz,
                yaw: q[F.yaw] + dy * k, vx: p[F.vx], vz: p[F.vz], hp: p[F.hp], dead: p[F.dead], cid: p[F.cid], kills: p[F.kills] | 0,
-               prot: p[F.prot] || 0, anim: p[F.anim] >= 0 && p[F.anim] < 7 ? p[F.anim] | 0 : 0, pow: p[F.pow] || 0, markT: p[F.markT] || 0, web: p[F.web] || 0, jl: p[F.jLock] || 0,
+               prot: p[F.prot] || 0, anim: p[F.anim] >= 0 && p[F.anim] < 7 ? p[F.anim] | 0 : 0, pow: p[F.pow] || 0, markT: p[F.markT] || 0, web: p[F.web] || 0, jl: p[F.jLock] || 0, fuel: p[F.fuel],
                cap: p[F.cap] || 0, gun: p[F.gun] | 0, veil: veilOf(p[F.veil]),
                prof: p[F.prof] | 0, sprof: p[F.sprof] | 0, vy: p[F.vy], mark: effId(p[F.mark]) })
   }
@@ -20872,13 +21121,14 @@ function draw(dt, t) {
   let me, others, pkl
   shotSkip = null
   for (const m of shellPool) m.visible = false
+  for (const m of thrustPool) m.visible = false
   for (const m of flashPool) m.visible = false
 
   if (isHost) {
     me = players.get(0)
     if (!me) { if (!picking) frameFailed('draw', new Error('the host has no player 0')); return }
     others = [...players].filter(([id]) => id !== 0)
-      .map(([id, c]) => ({ id, ...(P => P ? { x: P[0], y: P[1], z: P[2], sim: c } : { x: c.x, y: c.y, z: c.z })(drawnPose(c)), yaw: c.yaw, wy: c.wy, vx: c.vx, vz: c.vz, dead: c.dead, veil: c.veil,
+      .map(([id, c]) => ({ id, ...(P => P ? { x: P[0], y: P[1], z: P[2], sim: c } : { x: c.x, y: c.y, z: c.z })(drawnPose(c)), yaw: c.yaw, wy: c.wy, vx: c.vx, vz: c.vz, dead: c.dead, veil: c.veil, fuel: c.fuel,
                            cid: c.cid, prot: c.prot, anim: animOf(c), cap: c.cap | 0, web: c.web,
                            gun: c.gun, pitch: c.pitch, hp: c.hp, kills: c.kills | 0, mark: c.mark, markT: c.markT, vy: c.vy, jl: c.jLock }))
     pkl = GAME.view.pickups()
@@ -20940,6 +21190,7 @@ function draw(dt, t) {
     drawEffect(o.id, o.markT > 0 ? o.mark : 0)
     drawStruck(o.id, t)
     drawAura(o.id, o.anim || 0, dt)
+    drawThrust(o.id, o.fuel, o.anim || 0, t)
     drawHeld(o.id, (!sits.has(o.id) || armed) && o, t)        // cosmetic, never a capsule
   }
   for (const id of [...avatars.keys()]) if (id >= 0 && !live.has(id)) dropAvatar(id)
@@ -20975,6 +21226,7 @@ function draw(dt, t) {
   meMesh.visible = meMesh.visible && !cam.hideSelf
   ghost(meMesh, me.prot || 0, cam.fade)
   drawAura(myId, animOf(me), dt)
+  drawThrust(myId, me.fuel, animOf(me), t)
   drawEffect(myId, me.markT > 0 ? me.mark : me.veil >= 0 ? VEIL_MARK : 0)
   drawStruck(myId, t)
   drawLooks()
